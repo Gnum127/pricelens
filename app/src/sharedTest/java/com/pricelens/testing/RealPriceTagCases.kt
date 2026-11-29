@@ -4,8 +4,9 @@ import com.pricelens.domain.model.UnitPrice
 import com.pricelens.domain.model.WeightUnit
 
 /**
- * Эталоны подтверждённых пользователем ценников 1.jpg–13.jpg.
+ * Эталоны подтверждённых пользователем ценников 1.jpg–15.jpg и 17.jpg–18.jpg.
  * Используются и в JVM-тестах на сырых токенах, и в инструментальном тесте на реальных JPEG.
+ * 16.jpg в базу не входит: ценник физически обрезан, вес и название нечитаемы.
  */
 data class RealPriceTagCase(
     val id: String,
@@ -113,6 +114,34 @@ object RealPriceTagCases {
             price = "270",
             priceByCard = "243",
             unitPrice = "1215.00",
+        ),
+        RealPriceTagCase(
+            id = "14.jpg",
+            name = "Торт ВЫБОР СЕМЬИ Латте (Россия)",
+            amount = "480",
+            price = "299.99",
+            unitPrice = "624.98",
+        ),
+        RealPriceTagCase(
+            id = "15.jpg",
+            name = "Торт PREMIUM CLUB вишневый (Россия)",
+            amount = "1700",
+            price = "1699.99",
+            unitPrice = "999.99",
+        ),
+        RealPriceTagCase(
+            id = "17.jpg",
+            name = "Творог ПРОСТОКВАШИНО рассыпчатый 9% без змж (Россия)",
+            amount = "290",
+            price = "169.99",
+            unitPrice = "586.17",
+        ),
+        RealPriceTagCase(
+            id = "18.jpg",
+            name = "Творог СВЕЖЕЕ ЗАВТРА 5% пак. без змж (Россия)",
+            amount = "400",
+            price = "205.99",
+            unitPrice = "514.98",
         ),
     )
 }

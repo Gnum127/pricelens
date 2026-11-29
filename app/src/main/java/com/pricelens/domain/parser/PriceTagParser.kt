@@ -47,7 +47,9 @@ class PriceTagParser {
         if (amountRange == null) {
             val price = explicitUnitPrice ?: return null
             return ParsedPriceTag(
-                name = explicitMatch?.let { extractName(rawText.substring(0, it.range.first)) },
+                name = explicitMatch?.let {
+                    extractName(rawText.substring(0, it.range.first), rawText.substring(it.range.first))
+                },
                 explicitUnitPrice = price,
                 explicitUnitPriceUnit = explicitUnit ?: return null,
                 priceByCard = priceByCard,
@@ -75,8 +77,12 @@ class PriceTagParser {
         val price = findPrice(searchable.removeRange(amountRange)) ?: return null
         if (price <= BigDecimal.ZERO) return null
 
-        val name = extractName(rawText.substring(0, amountRange.first))
-            ?: explicitMatch?.let { extractName(rawText.substring(0, it.range.first)) }
+        val name = extractName(
+            rawText.substring(0, amountRange.first),
+            rawText.substring(amountRange.first),
+        ) ?: explicitMatch?.let {
+            extractName(rawText.substring(0, it.range.first), rawText.substring(it.range.first))
+        }
 
         return ParsedPriceTag(
             name = name,
@@ -142,8 +148,23 @@ class PriceTagParser {
             .lastOrNull()
     }
 
-    private fun extractName(prefix: String): String? {
-        val cleaned = prefix
+    private fun extractName(prefix: String, suffix: String = ""): String? {
+        // Процент жирности — часть названия («рассыпчатый 9%»), а не цена или вес.
+        val percentages = linkedMapOf<String, String>()
+        var prepared = prefix
+        val namePercentages = percentRegex.findAll(prefix).toList().filterNot { match ->
+            // «Творог 5% 350 г» — жирность перед весом: старое поведение удаляет её из имени.
+            // «рассыпчатый 9% без…» — часть названия: сохраняем.
+            val tail = (prefix.substring(match.range.last + 1) + suffix).trimStart()
+            listOf(amountRegex, rangeAmountRegex).any { it.find(tail)?.range?.first == 0 }
+        }
+        namePercentages.asReversed().forEachIndexed { index, match ->
+            // В плейсхолдере не должно быть цифр: следующий этап очистки их удалит.
+            val placeholder = "\u0002${('a'.code + index).toChar()}\u0002"
+            percentages[placeholder] = match.value
+            prepared = prepared.replaceRange(match.range.first, match.range.last + 1, placeholder)
+        }
+        val cleaned = prepared
             .replace(percentRegex, " ")
             .replace(dateRegex, " ")
             .replace(longDigitRegex, " ")
@@ -151,6 +172,11 @@ class PriceTagParser {
             .replace(cardLabelPhraseRegex, " ")
             .replace(priceWithCurrencyRegex, " ")
             .replace(numberRegex, " ")
+            .let { text ->
+                percentages.entries.fold(text) { acc, (placeholder, value) ->
+                    acc.replace(placeholder, value)
+                }
+            }
 
         return cleaned
             .lines()

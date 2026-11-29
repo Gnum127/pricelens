@@ -25,6 +25,31 @@ class PriceTagParserTest {
     }
 
     @Test
+    fun percentBeforeRangeWeightIsNotPartOfName() {
+        val parsed = parser.parse("Творог 5% 230-240 г 119,99 ₽")
+
+        assertThat(parsed).isNotNull()
+        parsed!!.let {
+            assertThat(it.name).isEqualTo("Творог")
+            assertDecimal(it.packageAmount, "240")
+            assertThat(it.packageAmountLabel).isEqualTo("230-240 г")
+            assertDecimal(it.price, "119.99")
+        }
+    }
+
+    @Test
+    fun percentWithTextAfterItIsPartOfName() {
+        val parsed = parser.parse("Творог ПРОСТОКВАШИНО рассыпчатый 9% без змж (Россия) 290 г 169,99 ₽")
+
+        assertThat(parsed).isNotNull()
+        parsed!!.let {
+            assertThat(it.name).contains("ПРОСТОКВАШИНО рассыпчатый 9% без змж")
+            assertDecimal(it.packageAmount, "290")
+            assertDecimal(it.price, "169.99")
+        }
+    }
+
+    @Test
     fun parsesKilogramsAndConvertsToGrams() {
         val parsed = parser.parse("Сыр 2,49 кг / 399,00 ₽")
 

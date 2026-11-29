@@ -38,7 +38,8 @@ import java.security.MessageDigest
 
 /**
  * Сквозная проверка распознавания на настоящих JPEG, а не на синтетических токенах.
- * Файлы 1.jpg–13.jpg подтверждены пользователем и лежат в androidTest/assets/price-tags.
+ * Файлы 1.jpg–15.jpg и 17.jpg–18.jpg подтверждены пользователем и лежат в
+ * androidTest/assets/price-tags. 16.jpg исключён: ценник физически обрезан.
  * Тест требует устройство или эмулятор: обычный `test` его не запускает.
  *
  * Числовые поля сверяются точно. Название сверяется по набору смысловых слов без учёта
@@ -101,6 +102,18 @@ class PriceTagRecognitionAndroidTest {
 
     @Test
     fun photo13_cardPriceIsUsedForUnitPrice() = assertTag(case("13.jpg"))
+
+    @Test
+    fun photo14_cakeNamePrefixWeightAndPrice() = assertTag(case("14.jpg"))
+
+    @Test
+    fun photo15_fourDigitRublesAnd1700Grams() = assertTag(case("15.jpg"))
+
+    @Test
+    fun photo17_transliteratedNameAnd290Grams() = assertTag(case("17.jpg"))
+
+    @Test
+    fun photo18_mergedPriceAnd400Grams() = assertTag(case("18.jpg"))
 
     /** Один кейс идёт через production use case, а не через вручную собранный пайплайн. */
     @Test
@@ -391,6 +404,10 @@ class PriceTagRecognitionAndroidTest {
             "11.jpg" to "548B845DD190B4AD497734363E03DE8BC178E859E7337F698EE34A5F8462FE7C",
             "12.jpg" to "19C696AA21DDE05098B2960AB9AD80AA7CCA575EA37ED75370305ABCEFEBF09C",
             "13.jpg" to "6D9A08AD7CAC05F3A1EDE7E8EA399D64393E8928D2C3E97116889CC34EB42993",
+            "14.jpg" to "6704C1D52A22021E7D716228C3E3C8E9EF3FF710A1FD87882371415D78EC1B04",
+            "15.jpg" to "C1DAF511ACB2BBD2F183A43FEEC79744A5AAF43F1BA30929CD98599AF5D29973",
+            "17.jpg" to "707A824E2EE415CDB6287C39B21CBBD83123FA20A62B5E02BB534893B92343C3",
+            "18.jpg" to "82815350CE8AB8196810E7DD4CF338F9E9A0829D287357D02656CBEE763A90FD",
         )
 
         // Один движок на процесс: у Tesseract/RapidOCR нет публичного close, JUnit4 выполняет тесты последовательно.

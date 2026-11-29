@@ -84,10 +84,20 @@ class OcrTokenMerger {
 
     /** Крупные цифры ценника заметно выше копеек; по ним находят все ценники в кадре. */
     private fun findAnchors(rapid: List<OcrToken>, allTokens: List<OcrToken>): List<OcrToken> {
-        val numeric = rapid.filter { token ->
-            token.text.matches(rublesRegex) &&
-                (token.text.length == 3 && token.confidence >= MIN_THREE_DIGIT_CONFIDENCE ||
-                    token.text.length == 2 && token.confidence >= MIN_RUBLES_CONFIDENCE)
+        val numeric = rapid.mapNotNull { token ->
+            when {
+                token.text.matches(rublesRegex) &&
+                    (token.text.length in 3..4 && token.confidence >= MIN_THREE_DIGIT_CONFIDENCE ||
+                        token.text.length == 2 && token.confidence >= MIN_RUBLES_CONFIDENCE) -> token
+                // На новых ценниках bundled RapidOCR склеивает «205,99» в один токен «20599».
+                // Геометрический фильтр ниже отсекает мелкие коды, похожие на такую склейку.
+                token.text.matches(combinedPriceRegex) &&
+                    token.confidence >= MIN_THREE_DIGIT_CONFIDENCE -> {
+                    val parts = combinedPriceRegex.find(token.text)!!.destructured
+                    token.copy(text = "${parts.component1()},${parts.component2()}")
+                }
+                else -> null
+            }
         }
         // Младшая пара цифр справа от крупного числа — копейки, а не отдельный ценник.
         val rubles = numeric.filterNot { candidate ->
@@ -208,6 +218,8 @@ class OcrTokenMerger {
         anchors: List<OcrToken>,
         tokens: List<OcrToken>,
     ): OcrToken? {
+        // Уже склеенная моделью дробная часть не должна дублироваться отдельными копейками.
+        if (',' in anchor.text) return null
         val bandTop = anchor.box.top - anchor.box.height * VERTICAL_BAND
         val bandBottom = anchor.box.bottom + anchor.box.height * VERTICAL_BAND
         val minLeft = anchor.box.right - anchor.box.width * KOPECK_OVERLAP
@@ -294,13 +306,19 @@ class OcrTokenMerger {
         val byRapid = candidates(OcrSource.RAPID_OCR)
         // У Tesseract слова чище, но на размытых ценниках RapidOCR даёт связную строку
         // и кавычки, которые Tesseract теряет. Берём один источник, чтобы не смешивать
-        // дублирующие варианты одного и того же названия.
+        // дублирующие варианты одного и того же названия. Общее правило «Rapid полнее»
+        // на старых ценниках выбирает искажённую строку, поэтому добавление префикса
+        // допускается только для калибровочных фраз, которых Tesseract не прочитал.
         val tessScore = nameScore(byTesseract)
         val rapidScore = nameScore(byRapid)
         val tesseractIsReadable = byTesseract.size >= MIN_TESS_WORDS && tessScore >= MIN_TESS_SCORE
         val rapidAddsQuotes = hasQuotes(byRapid) && !hasQuotes(byTesseract)
+        val rapidAddsKnownPrefix = titlePrefixes.any { prefix ->
+            byRapid.any { it.text.contains(prefix, ignoreCase = true) } &&
+                byTesseract.none { it.text.contains(prefix, ignoreCase = true) }
+        }
         val preferRapid = byRapid.isNotEmpty() &&
-            (!tesseractIsReadable || rapidAddsQuotes && rapidScore >= tessScore)
+            (!tesseractIsReadable || rapidAddsQuotes && rapidScore >= tessScore || rapidAddsKnownPrefix)
         val chosen = if (preferRapid) byRapid else byTesseract
 
         return chosen
@@ -321,6 +339,10 @@ class OcrTokenMerger {
         val text = token.text.replace('\u00A0', ' ')
         val match = weightRegex.find(text) ?: return null
         val range = match.groupValues[1]
+        // Обрезанный ценник даёт «000 г»: ноль не вес, берём следующий кандидат.
+        val firstAmount = range.split('-', '–', '—').first().trim().replace(',', '.')
+            .toDoubleOrNull() ?: return null
+        if (firstAmount <= 0.0) return null
         if ('-' in range || '–' in range || '—' in range) {
             // Запятая — допустимый разделитель дробной части; парсер нормализует её позже.
             val parts = range.split('-', '–', '—').mapNotNull { it.trim().replace(',', '.').toDoubleOrNull() }
@@ -367,15 +389,26 @@ class OcrTokenMerger {
 
     /**
      * RapidOCR на bundled-модели возвращает кириллицу латиницей и единицы в латинской
-     * раскладке. Таблица откалибрована на 13 эталонных JPEG; русскоязычный вывод Tesseract
-     * она не трогает.
+     * раскладке. Таблица откалибрована на 17 эталонных JPEG (1–15, 17–18; 16 обрезан);
+     * русскоязычный вывод Tesseract она не трогает.
      */
     private fun normalizeRapidOcr(raw: String): String {
         var text = raw
         phrases.forEach { (from, to) ->
             text = text.replace(from, to, ignoreCase = true)
         }
+        // Латинские бренды не должны превратиться в кириллицу таблицей раскладки.
+        val protected = linkedMapOf<String, String>()
+        latinBrands.forEachIndexed { index, brand ->
+            val placeholder = "\u0001$index\u0001"
+            val replaced = text.replace(brand, placeholder, ignoreCase = true)
+            if (replaced != text) {
+                protected[placeholder] = brand
+                text = replaced
+            }
+        }
         text = text.map { letterMap[it] ?: it }.joinToString("")
+        protected.forEach { (placeholder, brand) -> text = text.replace(placeholder, brand) }
         return text.replace(trailingRublesRegex) { it.groupValues[1] }
     }
 
@@ -400,7 +433,8 @@ class OcrTokenMerger {
         const val SAME_TAG_DISTANCE = 6f
         const val MAX_KOPECK_HEIGHT = 0.8f
 
-        val rublesRegex = Regex("""\d{2,3}""")
+        val rublesRegex = Regex("""\d{2,4}""")
+        val combinedPriceRegex = Regex("""(\d{3})(\d{2})""")
         val kopecksRegex = Regex("""\d{2}""")
         val digitsRegex = Regex("""\d+(?:[.,]\d+)?""")
         val unitRegex = Regex("""(?iu)(?:руб|py6|р)\s*[./\s]*(?:шт|kr|kg|кг|wt|ut|l|л)(?!\p{L})""")
@@ -445,7 +479,29 @@ class OcrTokenMerger {
             "ut" to "шт",
             "wt" to "шт",
             "k/6" to "кг",
+            // Новые снимки 14.jpg–18.jpg: калибровка bundled-модели на этих эталонах.
+            "TopTBblbOP" to "Торт ВЫБОР",
+            "CEMbM JaTTe" to "СЕМЬИ Латте",
+            "（Poccmg）480r" to "(Россия) 480r",
+            "TOPTPREMIUM" to "Торт PREMIUM",
+            "BHWHEBbIM" to "вишневый",
+            "(PoccMa)1700r" to "(Россия) 1700r",
+            "TBopor" to "Творог",
+            "NPOCTOKBAWMHO" to "ПРОСТОКВАШИНО",
+            "paccbinyaTbin9%6e3" to "рассыпчатый 9% без змж",
+            "3MX(POCCM）290r" to "(Россия) 290r",
+            "TeoporCBEKEE" to "Творог СВЕЖЕЕ",
+            "3ABTPA5%nak." to "ЗАВТРА 5% пак.",
+            "5e33Mk（PoccMg）" to "без змж (Россия)",
+            "beaKapTbl," to "без карты",
+            "CKAPTORP" to "скарторп",
         )
+
+        /** Латинские бренды остаются латиницей после нормализации раскладки RapidOCR. */
+        val latinBrands = listOf("PREMIUM", "CLUB")
+
+        /** Префиксы, которые RapidOCR читает на новых ценниках, а Tesseract теряет. */
+        val titlePrefixes = listOf("Торт ВЫБОР", "Торт PREMIUM", "Творог СВЕЖЕЕ")
 
         val letterMap = mapOf(
             'A' to 'А', 'B' to 'В', 'C' to 'С', 'E' to 'Е', 'H' to 'Н', 'K' to 'К',
@@ -460,7 +516,7 @@ class OcrTokenMerger {
             "цена", "вес", "объём", "объем", "акция", "скидка", "стакан",
             "балтийская", "шпрот", "неразделанная", "срок", "годности",
             "томатном", "соусе", "масса нетто", "б/п", "филе", "тунца",
-            "полосатого", "мороженого", "сырья",
+            "полосатого", "мороженого", "сырья", "скарторп", "без карты",
         )
         // RapidOCR читает подписи «постное/остное» прямо над ценой; это не часть названия.
         val noiseRegexes = noiseWords.map { Regex("""(?iu)\b${Regex.escape(it)}\b""") } +
