@@ -19,9 +19,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -64,8 +65,8 @@ class CompareScreenTest {
 
         composeTestRule.onNodeWithText(text(R.string.loading)).assertIsDisplayed()
         composeTestRule.onNodeWithText(text(R.string.best_price)).assertIsNotDisplayed()
-        composeTestRule.onNodeWithText(text(R.string.scan_price_tag)).assertHasNoClickAction()
-        composeTestRule.onNodeWithText(text(R.string.add_manually)).assertHasNoClickAction()
+        composeTestRule.onNodeWithText(text(R.string.scan_price_tag)).assertIsNotEnabled()
+        composeTestRule.onNodeWithText(text(R.string.add_manually)).assertIsNotEnabled()
     }
 
     @Test
@@ -107,12 +108,32 @@ class CompareScreenTest {
     @Test
     fun manualDialogShowsAllFieldsAndSendsValues() {
         val actions = mutableListOf<UiAction>()
-        renderCompare(
+        // Поля ввода контролируемые: без обновления состояния следующий ввод стирает предыдущий.
+        val currentState = mutableStateOf(
             CompareUiState(
                 isLoading = false,
                 manualEntry = ManualEntryState(ItemDraft("", "", "", "")),
             ),
-            onAction = actions::add,
+        )
+        renderCompare(
+            state = { currentState.value },
+            onAction = { action ->
+                actions.add(action)
+                if (action is UiAction.ManualFieldChanged) {
+                    currentState.value.manualEntry?.let { entry ->
+                        val draft = entry.draft
+                        val updated = when (action.field) {
+                            ManualField.NAME -> draft.copy(name = action.value)
+                            ManualField.AMOUNT -> draft.copy(amount = action.value)
+                            ManualField.PRICE -> draft.copy(price = action.value)
+                            ManualField.PRICE_BY_CARD -> draft.copy(priceByCard = action.value)
+                        }
+                        currentState.value = currentState.value.copy(
+                            manualEntry = entry.copy(draft = updated),
+                        )
+                    }
+                }
+            },
         )
 
         composeTestRule.onNodeWithText(text(R.string.manual_entry_title)).assertIsDisplayed()
@@ -155,11 +176,8 @@ class CompareScreenTest {
 
         assertEquals(listOf(UiAction.ManualUnitChanged(ManualUnit.KILOGRAM)), actions)
 
+        // Тот же открытый диалог: повторный setContent в одном тесте запрещён Compose.
         actions.clear()
-        renderCompare(
-            CompareUiState(isLoading = false, manualEntry = ManualEntryState()),
-            onAction = actions::add,
-        )
         composeTestRule.onNodeWithTag("manual_unit").performClick()
         composeTestRule.onNodeWithTag("manual_unit_liter").performClick()
 
@@ -181,23 +199,15 @@ class CompareScreenTest {
     @Test
     fun clearAllButtonIsShownOnlyWithItems() {
         val actions = mutableListOf<UiAction>()
-        renderCompare(CompareUiState(isLoading = false), onAction = actions::add)
+        val currentState = mutableStateOf(CompareUiState(isLoading = false))
+        renderCompare(state = { currentState.value }, onAction = actions::add)
         composeTestRule.onNodeWithText(text(R.string.clear_all)).assertIsNotDisplayed()
 
-        composeTestRule.setContent {
-            AppTheme {
-                CompareScreen(
-                    state = CompareUiState(
-                        items = listOf(product("a", "Творог", "685.71")),
-                        isLoading = false,
-                    ),
-                    cameraController = FakeCameraController(),
-                    permissionChecker = CameraPermissionChecker { false },
-                    snackbarHostState = SnackbarHostState(),
-                    onAction = actions::add,
-                )
-            }
-        }
+        currentState.value = CompareUiState(
+            items = listOf(product("a", "Творог", "685.71")),
+            isLoading = false,
+        )
+        composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithText(text(R.string.clear_all)).assertIsDisplayed().performClick()
         assertEquals(listOf(UiAction.ClearAll), actions)
@@ -280,10 +290,62 @@ class CompareScreenTest {
     }
 
     @Test
-    fun entryButtonsStayAboveCardsAndClearAllBelowSummary() {
-        assertEntryLayout(1)
-        assertEntryLayout(5)
+    fun partialRecognitionDialogShowsPrefilledFieldsAndRawOcr() {
+        val rawOcr = "кракозябры\n350 г\n240 ₽"
+        renderCompare(
+            CompareUiState(
+                isLoading = false,
+                manualEntry = ManualEntryState(
+                    draft = ItemDraft("Творог", "350", "240,00", ""),
+                    partialRecognition = true,
+                    ocrText = rawOcr,
+                ),
+            ),
+        )
+
+        composeTestRule.onNodeWithText(text(R.string.manual_partial_recognition)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(text(R.string.manual_recognition_failed)).assertIsNotDisplayed()
+        composeTestRule.onNodeWithText(text(R.string.manual_ocr_text_label)).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("manual_ocr_text").assertIsDisplayed()
+        composeTestRule.onNodeWithText(rawOcr).assertIsDisplayed()
+        // Важно именно содержимое: диалог мог бы открыться, но оставить поля пустыми.
+        composeTestRule.onNodeWithTag("manual_name").assertTextContains("Творог")
+        composeTestRule.onNodeWithTag("manual_amount").assertTextContains("350")
+        composeTestRule.onNodeWithTag("manual_price").assertTextContains("240,00")
     }
+
+    @Test
+    fun unparseableDialogShowsRawOcrInsteadOfEmptyScreen() {
+        renderCompare(
+            CompareUiState(
+                isLoading = false,
+                manualEntry = ManualEntryState(recognitionFailed = true, ocrText = "---"),
+            ),
+        )
+
+        composeTestRule.onNodeWithText(text(R.string.manual_recognition_failed)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(text(R.string.manual_ocr_text_label)).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("manual_ocr_text").assertIsDisplayed()
+        composeTestRule.onNodeWithText("---").assertIsDisplayed()
+    }
+
+    @Test
+    fun emptyRecognitionDialogDoesNotShowRawOcrBlock() {
+        renderCompare(
+            CompareUiState(
+                isLoading = false,
+                manualEntry = ManualEntryState(recognitionFailed = true),
+            ),
+        )
+
+        composeTestRule.onNodeWithText(text(R.string.manual_recognition_failed)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(text(R.string.manual_entry_title)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(text(R.string.manual_ocr_text_label)).assertIsNotDisplayed()
+        composeTestRule.onNodeWithTag("manual_ocr_text").assertIsNotDisplayed()
+    }
+
+    @Test
+    fun entryButtonsStayAboveCardsAndClearAllBelowSummary() = assertEntryLayout(1)
 
     private fun assertEntryLayout(itemCount: Int) {
         val items = (1..itemCount).map { product("item$it", "Товар $it", "685.71") }
@@ -350,7 +412,7 @@ class CompareScreenTest {
     @Test
     fun regularPriceIsShownAsUsedWhenCardPriceIsAbsentOrWorse() {
         val withoutCard = product("a", "Печенье", "1215.00")
-        val worseCard = withoutCard.copy(priceByCard = BigDecimal("400"))
+        val worseCard = withoutCard.copy(id = "b", priceByCard = BigDecimal("400"))
 
         renderCompare(CompareUiState(items = listOf(withoutCard, worseCard), isLoading = false))
 
@@ -367,8 +429,8 @@ class CompareScreenTest {
         val items = (1..5).map { index -> product("item$index", "Товар $index", "700.00") }
         renderCompare(CompareUiState(items = items, isLoading = false))
 
-        composeTestRule.onNodeWithText(text(R.string.scan_price_tag)).assertHasNoClickAction()
-        composeTestRule.onNodeWithText(text(R.string.add_manually)).assertHasNoClickAction()
+        composeTestRule.onNodeWithText(text(R.string.scan_price_tag)).assertIsNotEnabled()
+        composeTestRule.onNodeWithText(text(R.string.add_manually)).assertIsNotEnabled()
     }
 
     @Test
@@ -379,7 +441,7 @@ class CompareScreenTest {
 
         composeTestRule.onNodeWithText(text(R.string.capture_title)).assertIsDisplayed()
         composeTestRule.onNodeWithText(text(R.string.error_permission)).assertIsDisplayed()
-        composeTestRule.onNodeWithText(text(R.string.capture_button)).assertHasNoClickAction()
+        composeTestRule.onNodeWithText(text(R.string.capture_button)).assertIsNotEnabled()
     }
 
     @Test
@@ -417,7 +479,7 @@ class CompareScreenTest {
         assertEquals(1, registry.launches)
         composeTestRule.onNodeWithText(text(R.string.capture_title)).assertIsDisplayed()
         composeTestRule.onNodeWithText(text(R.string.error_permission)).assertIsDisplayed()
-        composeTestRule.onNodeWithText(text(R.string.capture_button)).assertHasNoClickAction()
+        composeTestRule.onNodeWithText(text(R.string.capture_button)).assertIsNotEnabled()
     }
 
     @Test
@@ -425,7 +487,7 @@ class CompareScreenTest {
         renderCapture(CameraPermissionChecker { false })
 
         composeTestRule.onNodeWithText(text(R.string.error_permission)).assertIsDisplayed()
-        composeTestRule.onNodeWithText(text(R.string.capture_button)).assertHasNoClickAction()
+        composeTestRule.onNodeWithText(text(R.string.capture_button)).assertIsNotEnabled()
     }
 
     @Test
@@ -485,7 +547,7 @@ class CompareScreenTest {
         assertEquals(1, callbacks)
         assertEquals(1, registry.launches)
         composeTestRule.onNodeWithText(text(R.string.error_permission)).assertIsDisplayed()
-        composeTestRule.onNodeWithText(text(R.string.capture_button)).assertHasNoClickAction()
+        composeTestRule.onNodeWithText(text(R.string.capture_button)).assertIsNotEnabled()
     }
 
     @Test
@@ -506,7 +568,7 @@ class CompareScreenTest {
         val checker = MutablePermissionChecker(granted = false)
         renderCapture(checker)
         composeTestRule.onNodeWithText(text(R.string.error_permission)).assertIsDisplayed()
-        composeTestRule.onNodeWithText(text(R.string.capture_button)).assertHasNoClickAction()
+        composeTestRule.onNodeWithText(text(R.string.capture_button)).assertIsNotEnabled()
 
         checker.granted = true
         composeTestRule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
@@ -532,7 +594,7 @@ class CompareScreenTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithText(text(R.string.error_permission)).assertIsDisplayed()
-        composeTestRule.onNodeWithText(text(R.string.capture_button)).assertHasNoClickAction()
+        composeTestRule.onNodeWithText(text(R.string.capture_button)).assertIsNotEnabled()
         assertEquals(0, registry.launches)
     }
 

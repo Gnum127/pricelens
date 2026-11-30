@@ -52,7 +52,7 @@ pricelens/
 │       │   └── java/com/pricelens/testing/     # RealPriceTagCases.kt
 │       └── androidTest/                        # инструментальные тесты камеры/БД и Compose UI-тесты
 │           ├── java/com/pricelens/data/ocr/    # PriceTagRecognitionAndroidTest (реальные JPEG)
-│           └── assets/price-tags/              # JPEG 1–15, 17–18 только для теста (16 обрезан; не в APK)
+│           └── assets/price-tags/              # JPEG 1–15, 17–18 и 15-*-stained.jpg только для теста (16 обрезан; не в APK)
 ├── docs/
 │   ├── agents/
 │   │   ├── code-review.md          # инструкция ревью кода сабагентом

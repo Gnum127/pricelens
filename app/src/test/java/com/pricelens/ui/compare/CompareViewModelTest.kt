@@ -357,11 +357,15 @@ class CompareViewModelTest {
         assertThat(viewModel.uiState.value.items).isEmpty()
         assertThat(viewModel.uiState.value.isCaptureOpen).isFalse()
         assertThat(viewModel.uiState.value.isBusy).isFalse()
-        assertThat(viewModel.uiState.value.manualEntry?.recognitionFailed).isTrue()
+        val entry = viewModel.uiState.value.manualEntry
+        assertThat(entry?.recognitionFailed).isTrue()
+        assertThat(entry?.partialRecognition).isFalse()
+        assertThat(entry?.ocrText).isEmpty()
+        assertThat(entry?.draft).isEqualTo(ItemDraft("", "", "", ""))
     }
 
     @Test
-    fun unparseableTextOpensManualEntryWithoutSnackbar() {
+    fun partiallyRecognizedNameOpensPrefilledManualEntryWithoutSnackbar() {
         provider.result = textResult("непонятный ценник")
         val viewModel = viewModel()
 
@@ -370,22 +374,130 @@ class CompareViewModelTest {
         assertThat(messages).isEmpty()
         assertThat(viewModel.uiState.value.isCaptureOpen).isFalse()
         assertThat(viewModel.uiState.value.isBusy).isFalse()
-        assertThat(viewModel.uiState.value.manualEntry?.recognitionFailed).isTrue()
-        assertThat(viewModel.uiState.value.manualEntry?.draft).isEqualTo(ItemDraft("", "", "", ""))
+        val entry = viewModel.uiState.value.manualEntry
+        assertThat(entry?.recognitionFailed).isFalse()
+        assertThat(entry?.partialRecognition).isTrue()
+        assertThat(entry?.ocrText).isEqualTo("непонятный ценник")
+        assertThat(entry?.draft).isEqualTo(ItemDraft("непонятный ценник", "", "", ""))
     }
 
     @Test
-    fun failedRecognitionAtItemLimitDoesNotOpenManualEntry() {
+    fun unparseableTextOpensManualEntryWithRawTextButEmptyName() {
+        provider.result = textResult("---")
+        val viewModel = viewModel()
+
+        val messages = messagesDuring(viewModel) { viewModel.onAction(UiAction.CaptureConfirmed) }
+
+        assertThat(messages).isEmpty()
+        val entry = viewModel.uiState.value.manualEntry
+        assertThat(entry?.recognitionFailed).isTrue()
+        assertThat(entry?.partialRecognition).isFalse()
+        assertThat(entry?.ocrText).isEqualTo("---")
+        assertThat(entry?.draft).isEqualTo(ItemDraft("", "", "", ""))
+    }
+
+    @Test
+    fun priceOnlyCaptureOpensManualEntryWithPricePrefilled() {
+        provider.result = textResult("240 ₽")
+        val viewModel = viewModel()
+
+        viewModel.onAction(UiAction.CaptureConfirmed)
+        advance()
+
+        val entry = viewModel.uiState.value.manualEntry
+        assertThat(entry?.partialRecognition).isTrue()
+        assertThat(entry?.ocrText).isEqualTo("240 ₽")
+        assertThat(entry?.draft).isEqualTo(ItemDraft("", "", "240,00", ""))
+        assertThat(viewModel.uiState.value.items).isEmpty()
+    }
+
+    @Test
+    fun weightOnlyCapturePrefillsNumericAmountInsteadOfRangeLabel() {
+        provider.result = textResult("Консервы\n230-240 г")
+        val viewModel = viewModel()
+
+        viewModel.onAction(UiAction.CaptureConfirmed)
+        advance()
+
+        val entry = viewModel.uiState.value.manualEntry
+        assertThat(entry?.draft?.name).isEqualTo("Консервы")
+        assertThat(entry?.draft?.amount).isEqualTo("240")
+        assertThat(entry?.draft?.price).isEmpty()
+    }
+
+    @Test
+    fun cardPriceOnlyPartialPrefillsCardPriceField() {
+        provider.result = textResult("243 ₽ по карте")
+        val viewModel = viewModel()
+
+        viewModel.onAction(UiAction.CaptureConfirmed)
+        advance()
+
+        val entry = viewModel.uiState.value.manualEntry
+        assertThat(entry?.partialRecognition).isTrue()
+        assertThat(entry?.ocrText).isEqualTo("243 ₽ по карте")
+        assertThat(entry?.draft).isEqualTo(ItemDraft("", "", "", "243,00"))
+    }
+
+    @Test
+    fun explicitPricePartialUsesCoherentAmountAndIgnoresCardPrice() {
+        provider.result = textResult("0 г\n243 ₽ по карте\nцена за 1 кг: 685,71 ₽")
+        val viewModel = viewModel()
+
+        viewModel.onAction(UiAction.CaptureConfirmed)
+        advance()
+
+        val entry = viewModel.uiState.value.manualEntry
+        assertThat(entry?.partialRecognition).isTrue()
+        assertThat(entry?.draft?.amount).isEqualTo("1000")
+        assertThat(entry?.draft?.price).isEqualTo("685,71")
+        assertThat(entry?.draft?.priceByCard).isEmpty()
+        assertThat(entry?.unit).isEqualTo(ManualUnit.GRAM)
+    }
+
+    @Test
+    fun partialEntryCanBeCompletedAndSavedManually() {
+        provider.result = textResult("240 ₽")
+        val viewModel = viewModel()
+        viewModel.onAction(UiAction.CaptureConfirmed)
+        advance()
+
+        viewModel.onAction(UiAction.ManualFieldChanged(ManualField.AMOUNT, "350"))
+        viewModel.onAction(UiAction.ManualEntrySubmitted)
+        advance()
+
+        val state = viewModel.uiState.value
+        assertThat(state.manualEntry).isNull()
+        val item = state.items.single()
+        assertThat(item.price?.compareTo(BigDecimal("240"))).isEqualTo(0)
+        assertThat(item.unitPrice.value.compareTo(BigDecimal("685.71"))).isEqualTo(0)
+    }
+
+    @Test
+    fun failedRecognitionAtItemLimitReportsLimitAndDoesNotOpenManualEntry() {
         repository.items = (1..5).map { product("item$it", "Товар $it", "350", "240", "685.71") }
         provider.result = RawTextResult.EmptyText
         val viewModel = viewModel()
 
         val messages = messagesDuring(viewModel) { viewModel.onAction(UiAction.CaptureConfirmed) }
 
-        assertThat(messages).isEmpty()
+        assertThat(messages).containsExactly(UiEvent.Message(CompareMessage.LimitReached))
         assertThat(viewModel.uiState.value.manualEntry).isNull()
         assertThat(viewModel.uiState.value.isCaptureOpen).isFalse()
         assertThat(viewModel.uiState.value.isBusy).isFalse()
+        assertThat(viewModel.uiState.value.items).hasSize(5)
+    }
+
+    @Test
+    fun partialRecognitionAtItemLimitDoesNotOpenManualEntry() {
+        repository.items = (1..5).map { product("item$it", "Товар $it", "350", "240", "685.71") }
+        provider.result = textResult("240 ₽")
+        val viewModel = viewModel()
+
+        val messages = messagesDuring(viewModel) { viewModel.onAction(UiAction.CaptureConfirmed) }
+
+        assertThat(messages).containsExactly(UiEvent.Message(CompareMessage.LimitReached))
+        assertThat(viewModel.uiState.value.manualEntry).isNull()
         assertThat(viewModel.uiState.value.items).hasSize(5)
     }
 

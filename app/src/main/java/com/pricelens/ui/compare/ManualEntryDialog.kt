@@ -41,19 +41,37 @@ fun ManualEntryDialog(
     var unitsExpanded by remember { mutableStateOf(false) }
     val amountFocus = remember { FocusRequester() }
 
-    // Пользователь сразу попадает в числовое поле: клавиатура без букв, вводить нужно только количество.
-    LaunchedEffect(Unit) { amountFocus.requestFocus() }
-
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.manual_entry_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (state.partialRecognition) {
+                    Text(
+                        text = stringResource(R.string.manual_partial_recognition),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 if (state.recognitionFailed) {
                     Text(
                         text = stringResource(R.string.manual_recognition_failed),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (state.ocrText.isNotBlank()) {
+                    Text(
+                        text = stringResource(R.string.manual_ocr_text_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = state.ocrText,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("manual_ocr_text"),
                     )
                 }
                 OutlinedTextField(
@@ -104,6 +122,9 @@ fun ManualEntryDialog(
                         }
                     }
                 }
+                // Фокус просим уже внутри содержимого диалога: к этому моменту поле с focusRequester
+                // точно примонтировано, иначе requestFocus() падал до появления диалога.
+                LaunchedEffect(Unit) { amountFocus.requestFocus() }
                 Text(
                     text = stringResource(R.string.manual_entry_hint),
                     style = MaterialTheme.typography.bodySmall,

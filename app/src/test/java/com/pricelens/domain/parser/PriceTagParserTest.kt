@@ -260,6 +260,108 @@ class PriceTagParserTest {
     }
 
     @Test
+    fun partialKeepsPriceWhenAmountIsMissing() {
+        val partial = parser.parsePartial("240 ₽")
+
+        assertThat(partial).isNotNull()
+        partial!!.let {
+            assertDecimal(it.price, "240")
+            assertThat(it.packageAmount).isNull()
+            assertThat(it.name).isNull()
+            assertThat(it.sourceText).isEqualTo("240 ₽")
+        }
+    }
+
+    @Test
+    fun partialKeepsWeightAndNameWhenPriceIsMissing() {
+        val partial = parser.parsePartial("Творог 5% 350 г")
+
+        assertThat(partial).isNotNull()
+        partial!!.let {
+            assertThat(it.name).isEqualTo("Творог")
+            assertDecimal(it.packageAmount, "350")
+            assertThat(it.packageUnit).isEqualTo(WeightUnit.GRAM)
+            assertThat(it.price).isNull()
+        }
+    }
+
+    @Test
+    fun partialKeepsPriceAndWeightWhenNameIsMissing() {
+        val partial = parser.parsePartial("350 г 240 ₽")
+
+        assertThat(partial).isNotNull()
+        partial!!.let {
+            assertDecimal(it.price, "240")
+            assertDecimal(it.packageAmount, "350")
+            assertThat(it.name).isNull()
+        }
+    }
+
+    @Test
+    fun partialKeepsNameWhenNothingElseIsRecognized() {
+        val partial = parser.parsePartial("непонятный ценник")
+
+        assertThat(partial).isNotNull()
+        partial!!.let {
+            assertThat(it.name).isEqualTo("непонятный ценник")
+            assertThat(it.price).isNull()
+            assertThat(it.packageAmount).isNull()
+        }
+    }
+
+    @Test
+    fun partialKeepsUpperBoundOfWeightRange() {
+        val partial = parser.parsePartial("Консервы\n230-240 г")
+
+        assertThat(partial).isNotNull()
+        partial!!.let {
+            assertDecimal(it.packageAmount, "240")
+            assertThat(it.packageAmountLabel).isEqualTo("230-240 г")
+            assertThat(it.price).isNull()
+        }
+    }
+
+    @Test
+    fun partialBareNumberWithoutCurrencyIsNotRecognized() {
+        assertThat(parser.parsePartial("240")).isNull()
+    }
+
+    @Test
+    fun partialBareNumberNextToWeightIsNotPrice() {
+        assertThat(parser.parsePartial("350 г 240")?.price).isNull()
+    }
+
+    @Test
+    fun partialKeepsCardPriceWhenRegularPriceIsMissing() {
+        val partial = parser.parsePartial("243 ₽ по карте")
+
+        assertThat(partial).isNotNull()
+        partial!!.let {
+            assertDecimal(it.priceByCard, "243")
+            assertThat(it.price).isNull()
+            assertThat(it.packageAmount).isNull()
+        }
+    }
+
+    @Test
+    fun invalidRangeAmountDoesNotBecomeExplicitSuccess() {
+        assertThat(parser.parse("0-240 г\nцена за 1 кг: 685,71 ₽")).isNull()
+    }
+
+    @Test
+    fun partialKeepsExplicitPriceWhenPackageWeightIsInvalid() {
+        val partial = parser.parsePartial("0 г\nцена за 1 кг: 685,71 ₽")
+
+        assertThat(partial).isNotNull()
+        partial!!.let {
+            assertDecimal(it.explicitUnitPrice, "685.71")
+            assertThat(it.explicitUnitPriceUnit).isEqualTo(UnitPrice.Unit.KILOGRAM)
+            assertThat(it.packageAmount).isNull()
+            assertThat(it.price).isNull()
+        }
+    }
+
+    @Test
     fun returnsNullForBlankText() {
         assertThat(parser.parse("   ")).isNull()
     }

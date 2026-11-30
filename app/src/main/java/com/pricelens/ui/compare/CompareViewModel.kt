@@ -165,8 +165,21 @@ class CompareViewModel @Inject constructor(
                         }
                     }
 
-                    OcrResult.EmptyText -> failCapture(null, offerManualEntry = true)
-                    is OcrResult.Unparseable -> failCapture(null, offerManualEntry = true)
+                    OcrResult.EmptyText -> failCapture(
+                        null,
+                        manualEntry = ManualEntryState(recognitionFailed = true),
+                    )
+                    is OcrResult.Partial -> failCapture(
+                        null,
+                        manualEntry = result.toManualEntryState(),
+                    )
+                    is OcrResult.Unparseable -> failCapture(
+                        null,
+                        manualEntry = ManualEntryState(
+                            recognitionFailed = true,
+                            ocrText = result.rawText,
+                        ),
+                    )
                     OcrResult.CameraError -> failCapture(CompareMessage.CameraError)
                     OcrResult.OcrEngineError -> failCapture(CompareMessage.OcrEngineError)
                     OcrResult.PermissionDenied -> failCapture(CompareMessage.PermissionDenied)
@@ -183,14 +196,18 @@ class CompareViewModel @Inject constructor(
         captureJob = job
     }
 
-    private fun failCapture(message: CompareMessage?, offerManualEntry: Boolean = false) {
+    private fun failCapture(message: CompareMessage?, manualEntry: ManualEntryState? = null) {
         message?.let(::send)
+        // Диалог не открывается на шестом товаре — но пользователь должен понять почему.
+        if (manualEntry != null && _uiState.value.items.size >= AddItemUseCase.MAX_ITEMS) {
+            send(CompareMessage.LimitReached)
+        }
         _uiState.update { state ->
             state.copy(
                 isCaptureOpen = false,
                 isBusy = false,
-                manualEntry = if (offerManualEntry && state.items.size < AddItemUseCase.MAX_ITEMS) {
-                    ManualEntryState(recognitionFailed = true)
+                manualEntry = if (manualEntry != null && state.items.size < AddItemUseCase.MAX_ITEMS) {
+                    manualEntry
                 } else {
                     state.manualEntry
                 },
@@ -426,6 +443,50 @@ class CompareViewModel @Inject constructor(
             },
             sourceText = parsed.sourceText,
         )
+    }
+
+    private fun OcrResult.Partial.toManualEntryState() = ManualEntryState(
+        draft = parsed.toManualDraft(),
+        unit = parsed.manualUnit(),
+        partialRecognition = true,
+        ocrText = rawText,
+    )
+
+    private fun ParsedPriceTag.toManualDraft() = ItemDraft(
+        name = name.orEmpty(),
+        // Вручную редактируем число, а не подпись диапазона: sanitizeAmount не умеет «230-240 г».
+        amount = if (explicitUnitPrice != null) {
+            // Цена за 1 кг/л и вес упаковки — разные вещи: берём одну согласованную пару,
+            // как при автодобавлении товара, иначе 350 г × цена за 1 кг даст неверный ₽/кг.
+            formatAmount(BigDecimal("1000"))
+        } else {
+            packageAmount?.let(::formatAmount).orEmpty()
+        },
+        price = if (explicitUnitPrice != null) {
+            formatMoney(explicitUnitPrice)
+        } else {
+            price?.let(::formatMoney).orEmpty()
+        },
+        // Цена по карте относится к упаковке: вместе с ценой за 1 кг/л она ушла бы в
+        // CreateManualItemUseCase как обычная и перебила бы авторитетную цену за единицу.
+        priceByCard = if (explicitUnitPrice != null) {
+            ""
+        } else {
+            priceByCard?.let(::formatMoney).orEmpty()
+        },
+    )
+
+    private fun ParsedPriceTag.manualUnit(): ManualUnit = when (
+        explicitUnitPriceUnit?.takeIf { explicitUnitPrice != null }?.toWeightUnit() ?: packageUnit
+    ) {
+        WeightUnit.GRAM -> ManualUnit.GRAM
+        WeightUnit.MILLILITER -> ManualUnit.MILLILITER
+        null -> ManualUnit.GRAM
+    }
+
+    private fun UnitPrice.Unit.toWeightUnit() = when (this) {
+        UnitPrice.Unit.KILOGRAM -> WeightUnit.GRAM
+        UnitPrice.Unit.LITER -> WeightUnit.MILLILITER
     }
 
     private fun ProductItem.toDraft() = ItemDraft(
