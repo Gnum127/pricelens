@@ -56,11 +56,12 @@ class PriceTagRecognitionAndroidTest {
 
     @Test
     fun assetChecksumsMatchOcrNotes() {
-        RealPriceTagCases.all.forEach { tagCase ->
-            val bytes = testContext.assets.open("$ASSET_FOLDER/${tagCase.id}").use { it.readBytes() }
+        (assetSha256.keys + stainedAssetSha256.keys).forEach { id ->
+            val bytes = testContext.assets.open("$ASSET_FOLDER/$id").use { it.readBytes() }
             val hash = MessageDigest.getInstance("SHA-256").digest(bytes)
                 .joinToString("") { "%02X".format(it.toInt() and 0xFF) }
-            assertEquals("${tagCase.id}: ассет перекодирован", assetSha256[tagCase.id], hash)
+            val expected = assetSha256[id] ?: stainedAssetSha256[id]
+            assertEquals("$id: ассет перекодирован", expected, hash)
         }
     }
 
@@ -141,6 +142,31 @@ class PriceTagRecognitionAndroidTest {
             photo.delete()
         }
     }
+
+    /**
+     * Этап 15: пятно закрывает только одно поле, остальные обязаны дойти до пользователя.
+     * Проверяем production use case на настоящих замазанных JPEG, а не на синтетических токенах.
+     */
+    @Test
+    fun nameStainedPhotoKeepsPriceAndWeight() = assertStainedTag(
+        "15-name-stained.jpg",
+        expectedPrice = "1699.99",
+        expectedAmount = "1700",
+    )
+
+    @Test
+    fun priceStainedPhotoKeepsWeightAndName() = assertStainedTag(
+        "15-price-stained.jpg",
+        expectedAmount = "1700",
+        expectedNameFragment = "PREMIUM",
+    )
+
+    @Test
+    fun weightStainedPhotoKeepsPriceAndName() = assertStainedTag(
+        "15-weight-stained.jpg",
+        expectedPrice = "1699.99",
+        expectedNameFragment = "PREMIUM",
+    )
 
     /** Настоящий провайдер: снимок подменяется ассетом, но файл живёт и удаляется по контракту. */
     @Test
@@ -251,6 +277,52 @@ class PriceTagRecognitionAndroidTest {
             photo.delete()
         }
     }
+
+    /**
+     * Замазанное поле может прочитаться частично — требуем только то, что должно уцелеть.
+     * `Success` допустим наравне с `Partial`: значит, оставшихся полей хватило для цены за кг.
+     * В обоих случаях сырой текст остаётся доступен для показа в диалоге.
+     */
+    private fun assertStainedTag(
+        file: String,
+        expectedPrice: String? = null,
+        expectedAmount: String? = null,
+        expectedNameFragment: String? = null,
+    ) = runBlocking {
+        val photo = copyAsset(file)
+        try {
+            val provider = ImageTextProvider { rawFrame(photo) }
+            val result = RecognizePriceTagUseCase(provider, merger, parser, calculator)()
+            assertTrue(
+                "$file: ожидались уцелевшие данные (Partial или Success), а не $result",
+                result is OcrResult.Partial || result is OcrResult.Success,
+            )
+            val parsed = when (result) {
+                is OcrResult.Success -> result.parsed
+                is OcrResult.Partial -> result.parsed
+                else -> fail("$file: распознавание потеряло все данные: $result")
+            }
+            val info = "[$file] result=[$result]"
+            expectedPrice?.let { assertDecimal("$info: уцелевшая цена", parsed.price, it) }
+            expectedAmount?.let { assertDecimal("$info: уцелевший вес", parsed.packageAmount, it) }
+            expectedNameFragment?.let { fragment ->
+                assertTrue(
+                    "$info: в имени нет «$fragment»: [${parsed.name}]",
+                    normalizeName(parsed.name).contains(normalizeName(fragment)),
+                )
+            }
+            val rawText = when (result) {
+                is OcrResult.Partial -> result.rawText
+                is OcrResult.Success -> result.parsed.sourceText.orEmpty()
+                else -> ""
+            }
+            assertTrue("$info: сырой OCR должен показываться в диалоге", rawText.isNotBlank())
+        } finally {
+            photo.delete()
+        }
+    }
+
+    private fun fail(message: String): Nothing = throw AssertionError(message)
 
     private fun assertParsed(
         case: RealPriceTagCase,
@@ -408,6 +480,13 @@ class PriceTagRecognitionAndroidTest {
             "15.jpg" to "C1DAF511ACB2BBD2F183A43FEEC79744A5AAF43F1BA30929CD98599AF5D29973",
             "17.jpg" to "707A824E2EE415CDB6287C39B21CBBD83123FA20A62B5E02BB534893B92343C3",
             "18.jpg" to "82815350CE8AB8196810E7DD4CF338F9E9A0829D287357D02656CBEE763A90FD",
+        )
+
+        /** Три искусственно замазанные копии 15.jpg для этапа 15; в эталоны не входят. */
+        private val stainedAssetSha256 = mapOf(
+            "15-name-stained.jpg" to "50E6A636900B1E7FADF4D9A4C95F2E8B93ED15761AA94B385531381AD24F2D29",
+            "15-price-stained.jpg" to "F5FDA2D418724852A678500A26A63DB09B810EC37854D9BFC92B5D34FAABC64F",
+            "15-weight-stained.jpg" to "141FD3989AADFCE290F74E35104DBDB9FDCE9735D51FB58ACF2CA5D4EAA98ED4",
         )
 
         // Один движок на процесс: у Tesseract/RapidOCR нет публичного close, JUnit4 выполняет тесты последовательно.

@@ -7,14 +7,7 @@ import java.math.BigDecimal
 
 class PriceTagParser {
     fun parse(rawText: String): ParsedPriceTag? {
-        if (rawText.isBlank()) return null
-
-        val normalized = rawText
-            .replace('\u00A0', ' ')
-            .replace(',', '.')
-            .replace('–', '-')
-            .replace('—', '-')
-        if (normalized.isBlank()) return null
+        val normalized = normalize(rawText) ?: return null
 
         val explicitMatch = explicitUnitPriceRegex.find(normalized)
         val explicitUnitPrice = explicitMatch?.let { match ->
@@ -41,60 +34,151 @@ class PriceTagParser {
             normalized,
             listOfNotNull(explicitMatch?.range, cardMatch?.range),
         )
-        val rangeMatch = rangeAmountRegex.find(searchable)
-        val amountMatch = if (rangeMatch != null) null else amountRegex.find(searchable)
-        val amountRange = rangeMatch?.range ?: amountMatch?.range
-        if (amountRange == null) {
-            val price = explicitUnitPrice ?: return null
-            return ParsedPriceTag(
-                name = explicitMatch?.let {
-                    extractName(rawText.substring(0, it.range.first), rawText.substring(it.range.first))
-                },
-                explicitUnitPrice = price,
-                explicitUnitPriceUnit = explicitUnit ?: return null,
-                priceByCard = priceByCard,
-                sourceText = rawText,
-            )
+        val amountInfo = when (val scan = scanAmount(searchable)) {
+            AmountScan.Missing -> {
+                val price = explicitUnitPrice ?: return null
+                return ParsedPriceTag(
+                    name = explicitMatch?.let {
+                        extractName(rawText.substring(0, it.range.first), rawText.substring(it.range.first))
+                    },
+                    explicitUnitPrice = price,
+                    explicitUnitPriceUnit = explicitUnit ?: return null,
+                    priceByCard = priceByCard,
+                    sourceText = rawText,
+                )
+            }
+            // «0-240 г» — не отсутствие веса: нельзя подменять его принудительным 1 кг из цены за кг.
+            AmountScan.Invalid -> return null
+            is AmountScan.Found -> scan.info
         }
 
-        val packageUnit: WeightUnit
-        val baseAmount: BigDecimal
-        var amountLabel: String? = null
-        if (rangeMatch != null) {
-            val from = rangeMatch.groupValues[1].toBigDecimalOrNull() ?: return null
-            val to = rangeMatch.groupValues[2].toBigDecimalOrNull() ?: return null
-            if (from <= BigDecimal.ZERO || to <= BigDecimal.ZERO) return null
-            baseAmount = convertAmount(to, rangeMatch.groupValues[3]) ?: return null
-            packageUnit = unitFor(rangeMatch.groupValues[3]) ?: return null
-            amountLabel = "${displayNumber(from)}-${displayNumber(to)} ${canonicalUnit(rangeMatch.groupValues[3].lowercase())}"
-        } else {
-            val amount = amountMatch!!.groupValues[1].toBigDecimalOrNull() ?: return null
-            if (amount <= BigDecimal.ZERO) return null
-            baseAmount = convertAmount(amount, amountMatch.groupValues[2]) ?: return null
-            packageUnit = unitFor(amountMatch.groupValues[2]) ?: return null
-        }
-
-        val price = findPrice(searchable.removeRange(amountRange)) ?: return null
+        val price = findPrice(searchable.removeRange(amountInfo.range)) ?: return null
         if (price <= BigDecimal.ZERO) return null
 
         val name = extractName(
-            rawText.substring(0, amountRange.first),
-            rawText.substring(amountRange.first),
+            rawText.substring(0, amountInfo.range.first),
+            rawText.substring(amountInfo.range.first),
         ) ?: explicitMatch?.let {
             extractName(rawText.substring(0, it.range.first), rawText.substring(it.range.first))
         }
 
         return ParsedPriceTag(
             name = name,
-            packageAmount = baseAmount,
-            packageAmountLabel = amountLabel,
-            packageUnit = packageUnit,
+            packageAmount = amountInfo.amount,
+            packageAmountLabel = amountInfo.label,
+            packageUnit = amountInfo.unit,
             price = price,
             priceByCard = priceByCard,
             explicitUnitPrice = explicitUnitPrice,
             explicitUnitPriceUnit = explicitUnit,
             sourceText = rawText,
         )
+    }
+
+    /**
+     * Возвращает всё, что удалось прочитать, даже если цены за единицу не получилось посчитать.
+     * Порядок полей в приоритете этапа 15: цена → вес/объём → название; последнее может быть
+     * «кракозябрами» — его всё равно показывают в диалоге вместе с сырым текстом.
+     */
+    fun parsePartial(rawText: String): ParsedPriceTag? {
+        val normalized = normalize(rawText) ?: return null
+
+        val explicitMatch = explicitUnitPriceRegex.find(normalized)
+        val explicitUnitPrice = explicitMatch?.let { match ->
+            match.groupValues[2].toBigDecimalOrNull()?.takeIf { it > BigDecimal.ZERO }
+        }
+        val explicitUnit = explicitMatch?.let { match ->
+            when (match.groupValues[1].lowercase()) {
+                "кг", "kg" -> UnitPrice.Unit.KILOGRAM
+                else -> UnitPrice.Unit.LITER
+            }
+        }
+        val cardMatch = cardPriceAfterRegex.find(normalized)
+            ?: cardPriceBeforeRegex.find(normalized)
+        val priceByCard = cardMatch?.groups["value"]?.value
+            ?.toBigDecimalOrNull()
+            ?.takeIf { it > BigDecimal.ZERO }
+
+        val searchable = maskUnitPricePhrases(
+            normalized,
+            listOfNotNull(explicitMatch?.range, cardMatch?.range),
+        )
+        val amountInfo = (scanAmount(searchable) as? AmountScan.Found)?.info
+        val priceText = amountInfo?.let { searchable.removeRange(it.range) } ?: searchable
+        // Голое число может быть кодом/датой даже при найденном весе: без валюты цену не берём.
+        val price = findPrice(priceText, requireCurrency = true)
+            ?.takeIf { it > BigDecimal.ZERO }
+
+        // Когда цены/веса нет, весь текст — это имя (пусть даже «кракозябры»). Префикс до
+        // первого числа в таком случае пуст и имя теряется.
+        val nameStart = amountInfo?.range?.first
+            ?: explicitMatch?.range?.first
+            ?: cardMatch?.range?.first
+            ?: normalized.length
+        val name = extractName(
+            normalized.substring(0, nameStart),
+            normalized.substring(nameStart),
+        )
+
+        val partial = ParsedPriceTag(
+            name = name,
+            packageAmount = amountInfo?.amount,
+            packageAmountLabel = amountInfo?.label,
+            packageUnit = amountInfo?.unit,
+            price = price,
+            priceByCard = priceByCard,
+            explicitUnitPrice = explicitUnitPrice,
+            explicitUnitPriceUnit = explicitUnit,
+            sourceText = rawText,
+        )
+        return partial.takeIf { it.hasRecognizedData() }
+    }
+
+    private fun normalize(rawText: String): String? = rawText
+        .takeIf { it.isNotBlank() }
+        ?.replace('\u00A0', ' ')
+        ?.replace(',', '.')
+        ?.replace('–', '-')
+        ?.replace('—', '-')
+        ?.takeIf { it.isNotBlank() }
+
+    private fun ParsedPriceTag.hasRecognizedData(): Boolean =
+        name != null || packageAmount != null || price != null ||
+            priceByCard != null || explicitUnitPrice != null
+
+    private data class AmountInfo(
+        val amount: BigDecimal,
+        val unit: WeightUnit,
+        val label: String?,
+        val range: IntRange,
+    )
+
+    /** «Нет веса» и «вес найден, но нулевой» — разные случаи: второй не должен давать Success. */
+    private sealed interface AmountScan {
+        data object Missing : AmountScan
+        data object Invalid : AmountScan
+        data class Found(val info: AmountInfo) : AmountScan
+    }
+
+    private fun scanAmount(searchable: String): AmountScan {
+        val rangeMatch = rangeAmountRegex.find(searchable)
+        val amountMatch = if (rangeMatch != null) null else amountRegex.find(searchable)
+        if (rangeMatch != null) {
+            val from = rangeMatch.groupValues[1].toBigDecimalOrNull() ?: return AmountScan.Invalid
+            val to = rangeMatch.groupValues[2].toBigDecimalOrNull() ?: return AmountScan.Invalid
+            if (from <= BigDecimal.ZERO || to <= BigDecimal.ZERO) return AmountScan.Invalid
+            val baseAmount = convertAmount(to, rangeMatch.groupValues[3]) ?: return AmountScan.Invalid
+            val unit = unitFor(rangeMatch.groupValues[3]) ?: return AmountScan.Invalid
+            val label = "${displayNumber(from)}-${displayNumber(to)} " +
+                canonicalUnit(rangeMatch.groupValues[3].lowercase())
+            return AmountScan.Found(AmountInfo(baseAmount, unit, label, rangeMatch.range))
+        }
+        if (amountMatch == null) return AmountScan.Missing
+        val amount = amountMatch.groupValues[1].toBigDecimalOrNull() ?: return AmountScan.Invalid
+        if (amount <= BigDecimal.ZERO) return AmountScan.Invalid
+        val baseAmount = convertAmount(amount, amountMatch.groupValues[2]) ?: return AmountScan.Invalid
+        val unit = unitFor(amountMatch.groupValues[2]) ?: return AmountScan.Invalid
+        return AmountScan.Found(AmountInfo(baseAmount, unit, null, amountMatch.range))
     }
 
     private fun convertAmount(amount: BigDecimal, unit: String): BigDecimal? = when (unit.lowercase()) {
@@ -134,9 +218,10 @@ class PriceTagParser {
         return String(chars)
     }
 
-    private fun findPrice(text: String): BigDecimal? {
+    private fun findPrice(text: String, requireCurrency: Boolean = false): BigDecimal? {
         priceWithCurrencyRegex.find(text)?.groupValues?.get(1)?.toBigDecimalOrNull()
             ?.let { return it }
+        if (requireCurrency) return null
 
         val withoutNoise = text
             .replace(percentRegex, " ")

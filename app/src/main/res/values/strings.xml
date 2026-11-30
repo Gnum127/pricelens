@@ -7,6 +7,8 @@
     <string name="add_manually">Ввести вручную</string>
     <string name="manual_entry_title">Данные товара</string>
     <string name="manual_recognition_failed">Не удалось распознать цену. Проверьте данные и сохраните товар.</string>
+    <string name="manual_partial_recognition">Распознано частично. Проверьте поля и дополните их вручную.</string>
+    <string name="manual_ocr_text_label">Распознанный текст</string>
     <string name="manual_entry_hint">Введите только число и выберите единицу, например 200 г или 0,95 л</string>
     <string name="unit_gram">г</string>
     <string name="unit_kilogram">кг</string>

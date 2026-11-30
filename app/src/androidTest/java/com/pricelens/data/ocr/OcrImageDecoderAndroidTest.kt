@@ -83,7 +83,13 @@ class OcrImageDecoderAndroidTest {
 
     private fun writeJpeg(width: Int, height: Int, orientation: Int): File {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        bitmap.setPixel(0, 0, Color.RED)
+        // Один красный пиксель сжимается JPEG и на части эмуляторов теряет насыщенность.
+        // Небольшой блок сохраняет цвет и при этом однозначно показывает поворот.
+        for (x in 0 until minOf(10, width)) {
+            for (y in 0 until minOf(10, height)) {
+                bitmap.setPixel(x, y, Color.RED)
+            }
+        }
         val photo = File(context.cacheDir, "exif-${UUID.randomUUID()}.jpg")
         photo.outputStream().use { stream ->
             check(bitmap.compress(Bitmap.CompressFormat.JPEG, 100, stream))

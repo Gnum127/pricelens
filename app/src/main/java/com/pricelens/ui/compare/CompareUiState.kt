@@ -17,6 +17,10 @@ data class ManualEntryState(
     val unit: ManualUnit = ManualUnit.GRAM,
     /** Диалог открыт после неудачного распознавания: пользователю предлагают ввести данные. */
     val recognitionFailed: Boolean = false,
+    /** Распознаны только часть полей: они уже подставлены, остальное можно дописать. */
+    val partialRecognition: Boolean = false,
+    /** Сырой текст OCR — виден даже там, где поле прочитать не удалось. */
+    val ocrText: String = "",
 )
 
 data class CompareUiState(

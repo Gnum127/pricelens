@@ -22,10 +22,11 @@ class RecognizePriceTagUseCase(
             } else {
                 val parsed = parser.parse(text)
                 val unitPrice = parsed?.let(calculator::calculate)
-                if (parsed != null && unitPrice != null) {
-                    OcrResult.Success(parsed, unitPrice)
-                } else {
-                    OcrResult.Unparseable(text)
+                when {
+                    parsed != null && unitPrice != null -> OcrResult.Success(parsed, unitPrice)
+                    else -> parser.parsePartial(text)?.let { partial ->
+                        OcrResult.Partial(partial, text)
+                    } ?: OcrResult.Unparseable(text)
                 }
             }
         }

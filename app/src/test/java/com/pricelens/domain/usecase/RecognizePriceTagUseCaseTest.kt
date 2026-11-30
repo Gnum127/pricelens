@@ -41,11 +41,59 @@ class RecognizePriceTagUseCaseTest {
     }
 
     @Test
-    fun mapsUnparseableFrame() = runBlocking {
+    fun mapsPriceOnlyFrameToPartialInsteadOfDroppingIt() = runBlocking {
         val result = useCase(RawTextResult.Success(singleLineFrame("240 ₽")))()
 
+        assertThat(result).isInstanceOf(OcrResult.Partial::class.java)
+        val partial = result as OcrResult.Partial
+        assertThat(partial.rawText).isEqualTo("240 ₽")
+        assertDecimal(partial.parsed.price, "240")
+        assertThat(partial.parsed.packageAmount).isNull()
+        assertThat(partial.parsed.name).isNull()
+    }
+
+    @Test
+    fun mapsCardPriceOnlyFrameToPartialInsteadOfDroppingIt() = runBlocking {
+        val result = useCase(RawTextResult.Success(singleLineFrame("243 ₽ по карте")))()
+
+        assertThat(result).isInstanceOf(OcrResult.Partial::class.java)
+        val partial = result as OcrResult.Partial
+        assertDecimal(partial.parsed.priceByCard, "243")
+        assertThat(partial.parsed.price).isNull()
+        assertThat(partial.rawText).isEqualTo("243 ₽ по карте")
+    }
+
+    @Test
+    fun mapsWeightOnlyFrameToPartial() = runBlocking {
+        val result = useCase(RawTextResult.Success(singleLineFrame("Творог 5% 350 г")))()
+
+        assertThat(result).isInstanceOf(OcrResult.Partial::class.java)
+        val parsed = (result as OcrResult.Partial).parsed
+        assertThat(parsed.name).isEqualTo("Творог")
+        assertDecimal(parsed.packageAmount, "350")
+        assertThat(parsed.price).isNull()
+    }
+
+    @Test
+    fun mapsPriceAndWeightWithoutNameToPartial() = runBlocking {
+        // Невалидная цена за 1 кг не даёт Success, но цена и вес упаковки не теряются.
+        val result = useCase(
+            RawTextResult.Success(singleLineFrame("350 г 240 ₽ цена за 1 кг: 0 ₽")),
+        )()
+
+        assertThat(result).isInstanceOf(OcrResult.Partial::class.java)
+        val parsed = (result as OcrResult.Partial).parsed
+        assertDecimal(parsed.price, "240")
+        assertDecimal(parsed.packageAmount, "350")
+        assertThat(parsed.name).isNull()
+    }
+
+    @Test
+    fun mapsPunctuationOnlyFrameToUnparseable() = runBlocking {
+        val result = useCase(RawTextResult.Success(singleLineFrame("---")))()
+
         assertThat(result).isInstanceOf(OcrResult.Unparseable::class.java)
-        assertThat((result as OcrResult.Unparseable).rawText).isEqualTo("240 ₽")
+        assertThat((result as OcrResult.Unparseable).rawText).isEqualTo("---")
     }
 
     @Test
