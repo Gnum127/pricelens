@@ -280,7 +280,7 @@
 `:app:assembleDebug test lint :app:compileDebugAndroidTestKotlin`, instrumented-регресс с новыми
 «пятнистыми» JPEG, публикация Release с APK.
 
-### Этап 16. Зум камеры 2x по умолчанию — в работе
+### Этап 16. Зум камеры 2x по умолчанию — закрыт
 
 **Ветка:** `stage/16-camera-zoom` (создана от `main` `cb05d61`)
 
