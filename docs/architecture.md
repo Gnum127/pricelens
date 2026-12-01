@@ -47,7 +47,9 @@
 - `camera/CameraController` — обёртка над CameraX: `bindToLifecycle`, `captureToFile`.
   Один снимок сохраняется в приватный файл `cacheDir`, после чего камера освобождается;
   `OcrImageDecoder` декодирует JPEG в `Bitmap` с учётом EXIF, `CameraImageTextProvider`
-  удаляет временный файл в `finally`.
+  удаляет временный файл в `finally`. После привязки камера по умолчанию ставит зум 2x
+  (`clampZoomRatio` ограничивает его `minZoomRatio`/`maxZoomRatio` устройства), чтобы
+  ценник занимал больше кадра.
 - `ocr/TesseractOcr` — кириллица, слова и копейки; `TessBaseAPI` с word-level boxes/confidence.
 - `ocr/RapidOcr` — крупные рубли; `OcrEngine.detect(Bitmap, output, maxSideLen)`, boxScore/charScores.
 - `ocr/TwoLayerTextRecognizer` — прогоняет оба движка по одному Bitmap и возвращает `OcrFrame`.
