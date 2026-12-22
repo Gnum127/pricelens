@@ -185,6 +185,7 @@ pricelens/
 .\gradlew.bat :domain:test                        # только чистая логика (быстро, без Android)
 .\gradlew.bat :data:test                          # JVM-тесты data
 .\gradlew.bat lint
+.\gradlew.bat connectedDebugAndroidTest          # все модули сразу (регламентный прогон)
 .\gradlew.bat :app:connectedDebugAndroidTest      # Compose-тесты; нужен эмулятор/устройство
 .\gradlew.bat :ocr:connectedDebugAndroidTest      # OCR на реальных JPEG
 .\gradlew.bat :data:connectedDebugAndroidTest     # камера и Room
