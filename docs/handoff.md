@@ -4,50 +4,56 @@
 
 ---
 
-Продолжить проект **PriceLens**. Рабочая папка: `C:\dev\pricelens`.
+Продолжить проект **PriceLens** — офлайн-приложение для Android: фото ценника → OCR → цена за 1 кг / 1 л →
+сравнение до 5 товаров на одном экране. Рабочая папка: `C:\dev\pricelens`.
 
-## что прочитать перед изменениями
+## Что прочитать перед изменениями
 
-1. `AGENTS.md`
-2. `docs/plan.md`
-3. `docs/handoff.md` (этот файл)
-4. `docs/architecture.md`
-5. `docs/structure.md`
-6. `docs/product.md`
-7. `docs/ocr-notes.md`
-8. `docs/agents/code-review.md`
-9. `docs/agents/test-review.md`
+1. `AGENTS.md` — правила и процесс (при расхождении с другими доками он главнее вместе с `docs/architecture.md`).
+2. `docs/structure.md` — карта кода: дерево, сквозной поток, «куда класть новый файл», команды.
+3. `docs/architecture.md` — слои, решения, выбор стека.
+4. `docs/plan.md` — история этапов 0–16 и решения пользователя (раздел 3).
+5. `docs/ocr-notes.md` — читать, если трогаешь парсер или `OcrTokenMerger`.
+6. `docs/product.md`, `docs/agents/code-review.md`, `docs/agents/test-review.md` — по необходимости.
 
-## состояние
+## Состояние
 
-- Старый репозиторий `Gnum127/CostCatch` удалён. Действующий: `https://github.com/Gnum127/pricelens`.
-- Ветка `main` запушена в `origin/main`, рабочее дерево чистое. Точный HEAD посмотреть командой
-  `git -C C:\dev\pricelens log -1 --oneline`.
-- Кода приложения ещё нет — только документация, план, регламент и зафиксированные решения.
+- Прототип готов и передан как `prototype-v1`; после него закрыты этапы 8–16 (русский OCR, две цены,
+  сквозные тесты на реальных JPEG, частичное распознавание, зум 2x). Последний закрытый этап — **16**.
+- Репозиторий: `https://github.com/Gnum127/pricelens`, основная ветка `main`.
+  Точный HEAD: `git -C C:\dev\pricelens log -1 --oneline`.
+- Код: один модуль `:app`, пакет `com.pricelens`, экран сравнения (`ui/compare`), слои `ui → domain ← data`.
 
-## стек
+## Стек
 
-Kotlin, Jetpack Compose + Material 3, CameraX, ML Kit Text Recognition v2 **bundled on-device**,
-Room + DataStore, Hilt, Coroutines/Flow, JUnit 5 + Truth, Gradle Kotlin DSL + `gradle/libs.versions.toml`.
-Без `INTERNET`, без авторизации, без облака, без аналитики. Язык интерфейса — русский, строки в `strings.xml`.
+Kotlin, Jetpack Compose + Material 3, CameraX, Hilt, Room (схема v4) + DataStore, Coroutines/Flow,
+JUnit 5 + Truth, Gradle Kotlin DSL + `gradle/libs.versions.toml`. `minSdk 26`, `targetSdk 35`.
+OCR — **два bundled-движка**: Tesseract4Android (`rus`: слова, вес, копейки) + RapidOCR AAR (крупные рубли);
+результаты сводит `OcrTokenMerger`. ML Kit отклонён (не читает кириллицу). AAR лежат в `app/libs/`.
+Без `INTERNET`, авторизации, облака и аналитики. Интерфейс на русском, строки в `strings.xml`.
 
-## зафиксированные решения (пересматривать только по явной просьбе)
+## Зафиксированные решения (пересматривать только по явной просьбе)
 
-- `minSdk = 26`, пакет / `applicationId` = `com.pricelens`.
-- ML Kit **bundled**: офлайн без загрузки модели и без Play Services.
-- Ручная корректировка распознанных полей (название, вес/объём, цена) в карточке **включена** в прототип.
+Полный список — `docs/plan.md`, раздел 3. Главное:
 
-## процесс (обязательный)
+- Сравнение идёт по меньшей из двух цен ценника (обычная / по карте); обе редактируются.
+- Ручная корректировка полей включена; при неполном распознавании цена и вес важнее названия,
+  частичный результат и сырой OCR показываются в диалоге ручного ввода.
+- Камера открывается с фиксированным зумом 2x (кламп по возможностям устройства), без переключателя.
+- История сравнений в UI не реализуется (схема БД под неё готова).
 
-- Каждый этап — в отдельной ветке `stage/<NN>-<slug>` от свежего `main`. Напрямую в `main` не писать.
-- Порядок: реализация → ревью кода `general`-сабагентом (`docs/agents/code-review.md`) → написание тестов →
-  ревью тестов `general`-сабагентом (`docs/agents/test-review.md`) → зелёные
-  `./gradlew :app:assembleDebug`, `./gradlew test`, `./gradlew lint` → merge в `main` → `git push origin main`.
-- Каждому сабагенту явно сказать прочитать нужную инструкцию и передать diff изменений.
-- Лимит: не более **5 итераций** на каждый вид ревью. После 5-й с `BLOCKER`/`MAJOR` — стоп,
-  отчёт пользователю, merge запрещён.
-- Все `BLOCKER`/`MAJOR` исправляются; `MINOR`/`NIT` перечисляются в отчёте.
+## Процесс (обязательный)
 
-## первое действие
+- Каждый этап — ветка `stage/<NN>-<slug>` от свежего `main`; в `main` напрямую не писать.
+- Порядок: реализация → ревью кода сабагентом (`docs/agents/code-review.md`) → тесты →
+  ревью тестов сабагентом (`docs/agents/test-review.md`) → зелёные `:app:assembleDebug`, `test`, `lint`,
+  `:app:connectedDebugAndroidTest` → merge в `main`, удалить ветку, `git push origin main` →
+  GitHub Release с APK (тег `stage-<NN>-<slug>`, SHA-256 в описании).
+- Не более 5 итераций на каждый вид ревью; остались `BLOCKER`/`MAJOR` — стоп и отчёт пользователю.
+- Эмулятор поднимать только для прогона тестов и сразу гасить (`adb emu kill`).
+- Добавил файл или папку — обнови `docs/structure.md` до ревью.
 
-Создать ветку `stage/01-gradle-theme` и выполнить Этап 1 строго по `docs/plan.md`.
+## Первое действие
+
+Спросить пользователя, что делать дальше (следующий этап — **17**; в `docs/plan.md` его ещё нет),
+и по ответу добавить этап в `docs/plan.md` и создать ветку `stage/17-<slug>` от `main`.
