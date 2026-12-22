@@ -1,7 +1,7 @@
 package com.pricelens.data.camera
 
-import com.pricelens.data.ocr.OcrEngineUnavailableException
-import com.pricelens.data.ocr.TextRecognizer
+import com.pricelens.ocr.OcrEngineUnavailableException
+import com.pricelens.ocr.TextRecognizer
 import com.pricelens.domain.model.RawTextResult
 import com.pricelens.domain.repository.ImageTextProvider
 import kotlinx.coroutines.Dispatchers

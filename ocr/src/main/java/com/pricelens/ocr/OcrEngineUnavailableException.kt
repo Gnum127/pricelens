@@ -1,4 +1,4 @@
-package com.pricelens.data.ocr
+package com.pricelens.ocr
 
 /** Обязательный OCR-движок недоступен: распознавание нельзя считать успешным. */
 class OcrEngineUnavailableException(

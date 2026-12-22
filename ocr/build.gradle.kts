@@ -11,6 +11,7 @@ android {
 
     defaultConfig {
         minSdk = 26
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     compileOptions {
@@ -26,5 +27,23 @@ kotlin {
 }
 
 dependencies {
-    implementation(project(":domain"))
+    // Публичный API движков возвращает доменные модели, поэтому api, а не implementation.
+    api(project(":domain"))
+
+    // Оба AAR лежат в ocr/libs и подключаются через flatDir-репозиторий из settings.gradle.kts:
+    // сборка воспроизводимая и не требует сети. Модели RapidOCR уже внутри его AAR,
+    // rus.traineddata — в assets модуля.
+    val rapidOcrVersion = libs.versions.rapidOcr.get()
+    val tesseractVersion = libs.versions.tesseract4android.get()
+    api(group = "com.pricelens.localaar", name = "OcrLibrary", version = "$rapidOcrVersion-release", ext = "aar")
+    api(group = "com.pricelens.localaar", name = "tesseract4android", version = tesseractVersion, ext = "aar")
+
+    androidTestImplementation(project(":domain"))
+    androidTestImplementation(project(":testing"))
+    // Только для инструментальных тестов: сквозной сценарий проверяет OCR через
+    // production-провайдер из :data. Production-код :ocr от :data не зависит.
+    androidTestImplementation(project(":data"))
+    androidTestImplementation(libs.kotlinx.coroutines.core)
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.androidx.test.runner)
 }

@@ -6,7 +6,7 @@ import com.pricelens.data.camera.CameraController
 import com.pricelens.data.camera.CameraImageTextProvider
 import com.pricelens.data.camera.CameraPermissionChecker
 import com.pricelens.data.camera.CameraXCameraController
-import com.pricelens.data.ocr.TextRecognizer
+import com.pricelens.ocr.TextRecognizer
 import com.pricelens.domain.repository.ImageTextProvider
 import dagger.Module
 import dagger.Provides

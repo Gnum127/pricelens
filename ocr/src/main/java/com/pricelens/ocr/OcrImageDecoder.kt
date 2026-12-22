@@ -1,4 +1,4 @@
-package com.pricelens.data.ocr
+package com.pricelens.ocr
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory

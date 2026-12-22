@@ -1,4 +1,4 @@
-package com.pricelens.data.ocr
+package com.pricelens.ocr
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -230,7 +230,7 @@ class PriceTagRecognitionAndroidTest {
     fun monitorPhotoProducesTokensWhenAssetIsPresent() {
         val file = "monitor.jpg"
         Assume.assumeTrue(
-            "Положите снимок с монитора в app/src/androidTest/assets/price-tags/monitor.jpg",
+            "Положите снимок с монитора в ocr/src/androidTest/assets/price-tags/monitor.jpg",
             testContext.assets.list(ASSET_FOLDER)?.contains(file) == true,
         )
 

@@ -3,8 +3,8 @@ package com.pricelens.data.camera
 import androidx.camera.view.PreviewView
 import androidx.lifecycle.LifecycleOwner
 import com.google.common.truth.Truth.assertThat
-import com.pricelens.data.ocr.OcrEngineUnavailableException
-import com.pricelens.data.ocr.TextRecognizer
+import com.pricelens.ocr.OcrEngineUnavailableException
+import com.pricelens.ocr.TextRecognizer
 import com.pricelens.domain.model.OcrFrame
 import com.pricelens.domain.model.RawTextResult
 import com.pricelens.testing.singleLineFrame
