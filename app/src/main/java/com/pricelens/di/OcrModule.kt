@@ -1,10 +1,10 @@
 package com.pricelens.di
 
 import android.content.Context
-import com.pricelens.data.ocr.RapidOcr
-import com.pricelens.data.ocr.TesseractOcr
-import com.pricelens.data.ocr.TextRecognizer
-import com.pricelens.data.ocr.TwoLayerTextRecognizer
+import com.pricelens.ocr.RapidOcr
+import com.pricelens.ocr.TesseractOcr
+import com.pricelens.ocr.TextRecognizer
+import com.pricelens.ocr.TwoLayerTextRecognizer
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn

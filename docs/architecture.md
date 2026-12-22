@@ -8,15 +8,41 @@
    библиотеки, `rus.traineddata` приложение копирует из `assets` в private storage. Никаких
    загрузок моделей по сети, Play Services dynamic download, аналитики и синхронизации нет.
 2. **Чистая логика отдельно от платформы.** Парсер ценника и расчёт цены за единицу — чистые
-   Kotlin-функции в `domain`. Их можно тестировать без эмулятора.
+   Kotlin-функции в `:domain`. Их можно тестировать без эмулятора.
+   Модуль собирается плагином Kotlin JVM, поэтому Android SDK в нём недоступен физически:
+   граница слоя проверяется компилятором, а не внимательностью ревьюера.
 3. **Один источник правды для состояния.** `CompareViewModel` держит `CompareUiState` с lists of items;
    UI просто рисует состояние и шлёт события.
 4. **БД готова к истории, но история не показана в UI.** Таблицы `comparison_session` и
    `product_item` связаны внешним ключом; прототип использует одну «текущую» сессию.
 
-## Слои
+## Слои и модули
 
-### domain (чистый Kotlin)
+С этапа 17 слои разнесены по Gradle-модулям, а не по пакетам одного `:app`:
+
+```
+:app     (Android application)  Compose UI, ViewModel, core/design, Hilt-модули, ресурсы
+:data    (Android library)      камера, Room, DataStore, реализация репозитория
+:ocr     (Android library)      движки OCR, декодер изображения, bundled AAR и tessdata
+:domain  (Kotlin JVM)           модели, парсер, расчёт, use case-ы, интерфейсы репозиториев
+:testing (Kotlin JVM)           общие эталоны и фикстуры, только для тестовых конфигураций
+```
+
+Направление зависимостей — `:app → :data → :ocr → :domain` (плюс прямые рёбра `:app → :ocr`,
+`:app → :domain`), и теперь оно **проверяется компилятором**: `:domain` не видит Android SDK,
+Compose, Room и Hilt, `:ocr` и `:data` не видят `:app`, поэтому случайный импорт «снизу вверх»
+не собирается. `:testing` подключается только через `testImplementation` /
+`androidTestImplementation` и в APK не попадает. Hilt-граф целиком живёт в `:app/di`:
+библиотечные модули отдают обычные классы и интерфейсы, не зная про DI.
+
+Утверждение «направление проверяет компилятор» относится к **production-коду**. Одно осознанное
+тестовое исключение: в конфигурации `androidTest` модуля `:ocr` объявлена обратная зависимость на
+`:data` — сквозной тест распознавания гоняет production-класс `CameraImageTextProvider` из `:data`.
+На production-код это не влияет: `:ocr` (`src/main`) от `:data` не зависит и не компилируется с ним.
+
+Полная карта файлов и правило «куда класть новый код» — в `docs/structure.md`.
+
+### :domain (чистый Kotlin JVM)
 
 - `model/`
   - `OcrFrame(width, height, tokens)` и `OcrToken(text, box, confidence, source)` — координаты
@@ -42,17 +68,24 @@
   - `AddItemUseCase`, `RemoveItemUseCase`, `CompareItemsUseCase` — работают с до 5 элементами.
 - `repository/PriceTagRepository` — интерфейс: сохранить/загрузить текущую выборку.
 
-### data
+### :ocr (Android library)
+
+- `TesseractOcr` — кириллица, слова и копейки; `TessBaseAPI` с word-level boxes/confidence.
+- `RapidOcr` — крупные рубли; `OcrEngine.detect(Bitmap, output, maxSideLen)`, boxScore/charScores.
+- `TwoLayerTextRecognizer` — прогоняет оба движка по одному Bitmap и возвращает `OcrFrame`.
+- `OcrImageDecoder` — JPEG → `Bitmap` с учётом EXIF; `OcrEngineUnavailableException` — не загрузилась модель.
+- `src/main/assets/tessdata/rus.traineddata` и оба AAR в `ocr/libs/` лежат здесь же, поэтому
+  всё обеспечение OCR уезжает вместе с модулем. Публичный API модуля (`TextRecognizer`)
+  возвращает доменные модели, поэтому `:domain` подключён как `api`.
+
+### :data (Android library)
 
 - `camera/CameraController` — обёртка над CameraX: `bindToLifecycle`, `captureToFile`.
   Один снимок сохраняется в приватный файл `cacheDir`, после чего камера освобождается;
-  `OcrImageDecoder` декодирует JPEG в `Bitmap` с учётом EXIF, `CameraImageTextProvider`
+  `OcrImageDecoder` из `:ocr` декодирует JPEG в `Bitmap` с учётом EXIF, `CameraImageTextProvider`
   удаляет временный файл в `finally`. После привязки камера по умолчанию ставит зум 2x
   (`clampZoomRatio` ограничивает его `minZoomRatio`/`maxZoomRatio` устройства), чтобы
   ценник занимал больше кадра.
-- `ocr/TesseractOcr` — кириллица, слова и копейки; `TessBaseAPI` с word-level boxes/confidence.
-- `ocr/RapidOcr` — крупные рубли; `OcrEngine.detect(Bitmap, output, maxSideLen)`, boxScore/charScores.
-- `ocr/TwoLayerTextRecognizer` — прогоняет оба движка по одному Bitmap и возвращает `OcrFrame`.
 - `local/db/` — Room: `AppDatabase` (v4), `ProductItemEntity`, `ComparisonSessionEntity`, DAO,
   converters, `MIGRATION_1_2` (`packageAmountLabel`), `MIGRATION_2_3` (`priceByCard`, `unitPriceSource`)
   и `MIGRATION_3_4` (пересоздание таблицы под nullable-колонку).
@@ -61,7 +94,7 @@
 - `local/datastore/` — `SettingsDataStore` (например, последняя выбранная единица).
 - `repository/PriceTagRepositoryImpl` — маппинг entity ↔ domain, доступ к текущей сессии.
 
-### ui
+### :app (ui + di)
 
 - `compare/CompareScreen` — Compose: две кнопки добавления всегда сверху, карточки (до 5),
   лучшая карточка выделена зелёным контуром, внизу — итоговая панель и кнопка «Удалить всё».
@@ -73,9 +106,15 @@
 - `capture/CapturePanel` — предпросмотр камеры, рамка наведения, кнопка съёмки.
 - `core/design/` — `AppTheme`, `Color`, `Shape`, `Type`, переиспользуемые `PriceCard`, `EntryActions`, `UnitPriceBadge`.
 
-### di
+- `di/` — Hilt-модули: `DatabaseModule`, `RepositoryModule`, `OcrModule`, `CameraModule`, `UseCaseModule`.
+  Весь DI-граф собран здесь, чтобы `:data` и `:ocr` оставались обычными библиотеками без Hilt.
 
-- Hilt-модули: `DatabaseModule`, `RepositoryModule`, `OcrModule`, `CameraModule`.
+### :testing (Kotlin JVM)
+
+- `RealPriceTagCases` — эталоны реальных ценников, один источник правды для JVM-теста на
+  сырых токенах и для device-теста на JPEG.
+- `OcrFrameFixtures` — синтетические `OcrFrame` для юнит-тестов слияния и парсера.
+- Подключается только в `testImplementation` / `androidTestImplementation`.
 
 ## Поток данных (добавление ценника)
 
@@ -134,11 +173,16 @@
 
 | Компонент | Файл | Размер | SHA-256 | Источник |
 | --- | --- | --- | --- | --- |
-| RapidOCR 1.3.0 | `app/libs/OcrLibrary-1.3.0-release.aar` | 39 394 301 | `735EFDAEB7E43591EEABBB52D34064DEA68AA0FCFC4554D04A0BFE44334E6E18` | RapidAI/RapidOcrAndroidOnnx release 1.3.0 |
-| Tesseract4Android 4.9.0 | `app/libs/tesseract4android-4.9.0.aar` | 12 848 454 | `BCE5D6413A1A5AE3D7240033FBBC851BA3217D0A08D9769400E17A077F42CB2A` | JitPack `cz.adaptech.tesseract4android` |
-| Русская модель | `app/src/main/assets/tessdata/rus.traineddata` | 3 861 738 | `E16E5E036CCE1D9EC2B00063CF8B54472625B9E14D893A169E2B0DEDEB4DF225` | tessdata 4.0.0 |
+| RapidOCR 1.3.0 | `ocr/libs/OcrLibrary-1.3.0-release.aar` | 39 394 301 | `735EFDAEB7E43591EEABBB52D34064DEA68AA0FCFC4554D04A0BFE44334E6E18` | RapidAI/RapidOcrAndroidOnnx release 1.3.0 |
+| Tesseract4Android 4.9.0 | `ocr/libs/tesseract4android-4.9.0.aar` | 12 848 454 | `BCE5D6413A1A5AE3D7240033FBBC851BA3217D0A08D9769400E17A077F42CB2A` | JitPack `cz.adaptech.tesseract4android` |
+| Русская модель | `ocr/src/main/assets/tessdata/rus.traineddata` | 3 861 738 | `E16E5E036CCE1D9EC2B00063CF8B54472625B9E14D893A169E2B0DEDEB4DF225` | tessdata 4.0.0 |
 
-AAR лежат в репозитории: сборка воспроизводимая и не требует сети. Быстрый тест ML Kit и вариант
+AAR лежат в репозитории: сборка воспроизводимая и не требует сети. Подключаются они не через
+`files(...)`, а через `flatDir`-репозиторий `ocr/libs`, объявленный в `settings.gradle.kts`:
+прямые локальные `.aar` в зависимостях Android-библиотеки запрещены, а `RepositoriesMode.FAIL_ON_PROJECT_REPOS`
+требует объявлять репозитории централизованно. В `ocr/build.gradle.kts` они видны как координаты
+`com.pricelens.localaar:OcrLibrary` и `com.pricelens.localaar:tesseract4android` с версиями
+из `gradle/libs.versions.toml`. Быстрый тест ML Kit и вариант
 «один Tesseract с предобработкой» отклонены на реальных ценниках: оба варианта теряли рубли.
 Лицензии и атрибуция — в `docs/third-party-licenses.md`.
 

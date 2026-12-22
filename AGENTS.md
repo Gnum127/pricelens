@@ -55,8 +55,19 @@ ui  ──▶  domain  ◀──  data
 ## 5. Структура
 
 Полное дерево и правила «куда класть новый файл» — в [`docs/structure.md`](docs/structure.md).
-Кратко: `core/design` (тема и общие компоненты), `data/*` (инфраструктура), `domain/*` (логика),
-`ui/*` (экраны), `di` (Hilt-модули).
+Проект мультимодульный: слои разнесены по Gradle-модулям, поэтому направление зависимостей
+из раздела 4 проверяет компилятор.
+
+| Модуль | Тип | Что внутри |
+| --- | --- | --- |
+| `:app` | Android application | `ui/*` (экраны), `core/design` (тема и общие компоненты), `core/util`, `di` (Hilt-модули), ресурсы, манифест |
+| `:data` | Android library | камера (CameraX), Room, DataStore, реализация репозитория |
+| `:ocr` | Android library | движки OCR, декодер изображения, AAR в `ocr/libs`, `assets/tessdata` |
+| `:domain` | Kotlin JVM | модели, парсер, расчёт цены, use case-ы, интерфейсы репозиториев |
+| `:testing` | Kotlin JVM | эталоны ценников и фикстуры; подключается только в тестовых конфигурациях |
+
+Hilt-модули живут только в `:app/di`; `:data` и `:ocr` остаются библиотеками без DI.
+Локальные AAR подключаются через `flatDir`-репозиторий `ocr/libs` из `settings.gradle.kts`.
 
 ## 6. Процесс выполнения этапа
 
@@ -73,7 +84,8 @@ ui  ──▶  domain  ◀──  data
 3. **Написание тестов** на изменённую логику.
 4. **Ревью тестов** — `general`-сабагент по `docs/agents/test-review.md`, передать diff тестов и код.
 5. **Успешный запуск проверок:** `./gradlew :app:assembleDebug`, `./gradlew test`, `./gradlew lint`,
-   `./gradlew :app:connectedDebugAndroidTest` (на устройстве или эмуляторе).
+   `./gradlew connectedDebugAndroidTest` (на устройстве или эмуляторе) — прогон по всем модулям
+   с instrumented-тестами (`:app`, `:ocr`, `:data`), а не только по `:app`.
 6. **Закрытие этапа:** merge ветки в `main`, удалить ветку, `git push origin main`.
 7. **Публикация версии:** полноценный этап считается закрытым только после публикации
    GitHub Release с APK, собранным из слитого `main` (см. ниже).

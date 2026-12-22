@@ -76,11 +76,15 @@ JPEG → OcrImageDecoder (EXIF, downscale)
 
 ---
 
-### Этап 17. Мультимодульный каркас
+### Этап 17. Мультимодульный каркас — ✅ выполнен
 
 **Ветка:** `stage/17-multimodule-skeleton` от `main`.
 
-#### 17.1. Скелет модулей
+Итог: код разложен по `:app`, `:data`, `:ocr`, `:domain`, `:testing`; актуальная карта —
+`docs/structure.md`. Пути вида `app/src/...` и `app/libs/` в брифах 17.2–17.3 ниже описывают
+**исходную** одномодульную раскладку (откуда переносили) и оставлены как история.
+
+#### 17.1. Скелет модулей — ✅ выполнен
 - **Сабагент:** исполнитель.
 - **Прочитать:** `AGENTS.md`, `docs/architecture.md`, `settings.gradle.kts`, `build.gradle.kts`,
   `app/build.gradle.kts`, `gradle/libs.versions.toml`, `gradle.properties`.
@@ -89,7 +93,7 @@ JPEG → OcrImageDecoder (EXIF, downscale)
   зависимости — через version catalog; `:app` зависит от новых модулей; заглушки классов.
 - **Готово:** `./gradlew :app:assembleDebug`, `./gradlew test`.
 
-#### 17.2. Перенос `:domain` и `:testing`
+#### 17.2. Перенос `:domain` и `:testing` — ✅ выполнен
 - **Сабагент:** исполнитель.
 - **Прочитать:** `docs/structure.md`, `app/src/main/java/com/pricelens/domain/**`,
   `app/src/test/java/com/pricelens/domain/**`, `app/src/sharedTest/**`,
@@ -99,7 +103,7 @@ JPEG → OcrImageDecoder (EXIF, downscale)
   старые каталоги удалить.
 - **Готово:** `./gradlew :domain:test`, `./gradlew :app:assembleDebug`.
 
-#### 17.3. Перенос `:ocr` и `:data`
+#### 17.3. Перенос `:ocr` и `:data` — ✅ выполнен
 - **Сабагент:** исполнитель.
 - **Прочитать:** `docs/structure.md`, `app/build.gradle.kts`, `app/src/main/java/com/pricelens/data/**`,
   `app/src/androidTest/**`, `app/libs/**`.
@@ -109,7 +113,7 @@ JPEG → OcrImageDecoder (EXIF, downscale)
 - **Готово:** `./gradlew test`, `./gradlew :app:assembleDebug`,
   `./gradlew :ocr:compileDebugAndroidTestKotlin :data:compileDebugAndroidTestKotlin`.
 
-#### 17.4. Уборка, документация, ревью
+#### 17.4. Уборка, документация, ревью — ✅ выполнен
 - **Сабагент:** исполнитель, затем ревьюеры.
 - **Сделать:** в `:app` остаются только `ui`, `core`, `di`, `MainActivity`, `PriceLensApp`, ресурсы;
   обновить `docs/structure.md`, `docs/architecture.md`, `docs/handoff.md`.
