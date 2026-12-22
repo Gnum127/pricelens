@@ -12,6 +12,8 @@ Offline-first Android-приложение: фотографируешь цен�
 
 - [AGENTS.md](AGENTS.md) — правила работы с репозиторием (обязательно прочитать агентам).
 - [docs/plan.md](docs/plan.md) — поэтапный план, регламент и зафиксированные решения.
+- [docs/rebuild-plan.md](docs/rebuild-plan.md) — план перестройки (этапы 17+): модули, OCR-пайплайн, бенчмарк.
+- [docs/agents/orchestration.md](docs/agents/orchestration.md) — как вести подэтапы через сабагентов.
 - [docs/handoff.md](docs/handoff.md) — бриф, с которого начать работу в новой сессии.
 - [docs/product.md](docs/product.md) — идея, скоуп прототипа, не-цели.
 - [docs/architecture.md](docs/architecture.md) — слои, потоки данных, решения по стеку.

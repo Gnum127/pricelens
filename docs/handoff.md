@@ -10,26 +10,31 @@
 ## Что прочитать перед изменениями
 
 1. `AGENTS.md` — правила и процесс (при расхождении с другими доками он главнее вместе с `docs/architecture.md`).
-2. `docs/structure.md` — карта кода: дерево, сквозной поток, «куда класть новый файл», команды.
-3. `docs/architecture.md` — слои, решения, выбор стека.
-4. `docs/plan.md` — история этапов 0–16 и решения пользователя (раздел 3).
-5. `docs/ocr-notes.md` — читать, если трогаешь парсер или `OcrTokenMerger`.
-6. `docs/product.md`, `docs/agents/code-review.md`, `docs/agents/test-review.md` — по необходимости.
+2. `docs/rebuild-plan.md` — **активный план**: этапы 17+ и подэтапы для сабагентов.
+3. `docs/agents/orchestration.md` — протокол: роли, бриф, отчёт, контекст-гигиена.
+4. `docs/structure.md` — карта кода: дерево, сквозной поток, «куда класть новый файл», команды.
+5. `docs/architecture.md` — слои, решения, выбор стека.
+6. `docs/plan.md` — история этапов 0–16 и решения пользователя (раздел 3).
+7. `docs/ocr-notes.md` — читать, если трогаешь парсер или OCR.
+8. `docs/product.md`, `docs/agents/code-review.md`, `docs/agents/test-review.md` — по необходимости.
 
 ## Состояние
 
 - Прототип готов и передан как `prototype-v1`; после него закрыты этапы 8–16 (русский OCR, две цены,
   сквозные тесты на реальных JPEG, частичное распознавание, зум 2x). Последний закрытый этап — **16**.
+- Принято решение о перестройке (этапы 17–22): мультимодульная структура, структурный OCR-пайплайн,
+  бенчмарк, отладочный дамп, эксперименты с движками. Статусы подэтапов отмечать в `docs/rebuild-plan.md`.
 - Репозиторий: `https://github.com/Gnum127/pricelens`, основная ветка `main`.
   Точный HEAD: `git -C C:\dev\pricelens log -1 --oneline`.
-- Код: один модуль `:app`, пакет `com.pricelens`, экран сравнения (`ui/compare`), слои `ui → domain ← data`.
+- Код до этапа 17: один модуль `:app`, пакет `com.pricelens`, слои `ui → domain ← data`.
 
 ## Стек
 
 Kotlin, Jetpack Compose + Material 3, CameraX, Hilt, Room (схема v4) + DataStore, Coroutines/Flow,
 JUnit 5 + Truth, Gradle Kotlin DSL + `gradle/libs.versions.toml`. `minSdk 26`, `targetSdk 35`.
 OCR — **два bundled-движка**: Tesseract4Android (`rus`: слова, вес, копейки) + RapidOCR AAR (крупные рубли);
-результаты сводит `OcrTokenMerger`. ML Kit отклонён (не читает кириллицу). AAR лежат в `app/libs/`.
+результаты сводит `OcrTokenMerger`. Набор движков пересматривается на этапе 19 (Tesseract PSM,
+RapidOCR с кириллической моделью, ML Kit Cyrillic bundled) — до решения гейта 1 действует текущий.
 Без `INTERNET`, авторизации, облака и аналитики. Интерфейс на русском, строки в `strings.xml`.
 
 ## Зафиксированные решения (пересматривать только по явной просьбе)
@@ -55,5 +60,7 @@ OCR — **два bundled-движка**: Tesseract4Android (`rus`: слова, �
 
 ## Первое действие
 
-Спросить пользователя, что делать дальше (следующий этап — **17**; в `docs/plan.md` его ещё нет),
-и по ответу добавить этап в `docs/plan.md` и создать ветку `stage/17-<slug>` от `main`.
+Открыть `docs/rebuild-plan.md`, найти первый подэтап без отметки о выполнении и запустить его
+сабагентом по брифу из плана (см. `docs/agents/orchestration.md`). Этап 17 — ветка
+`stage/17-multimodule-skeleton` от свежего `main`; перед стартом убедиться, что ветка
+`docs/agent-structure-map` слита или что план доступен в рабочем дереве.
