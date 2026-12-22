@@ -26,6 +26,10 @@ kotlin {
     }
 }
 
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
+}
+
 dependencies {
     // Публичный API движков возвращает доменные модели, поэтому api, а не implementation.
     api(project(":domain"))
@@ -37,6 +41,11 @@ dependencies {
     val tesseractVersion = libs.versions.tesseract4android.get()
     api(group = "com.pricelens.localaar", name = "OcrLibrary", version = "$rapidOcrVersion-release", ext = "aar")
     api(group = "com.pricelens.localaar", name = "tesseract4android", version = tesseractVersion, ext = "aar")
+
+    // JUnit 5 для будущих JVM-тестов ocr/src/test — без этого они молча не запускаются.
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.truth)
 
     androidTestImplementation(project(":domain"))
     androidTestImplementation(project(":testing"))

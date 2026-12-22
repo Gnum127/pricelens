@@ -20,7 +20,8 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
-    implementation(project(":domain"))
+    // Фикстуры отдают доменные типы (WeightUnit, UnitPrice.Unit) в публичном API, поэтому api.
+    api(project(":domain"))
 
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)

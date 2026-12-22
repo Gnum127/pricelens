@@ -84,7 +84,8 @@ Hilt-модули живут только в `:app/di`; `:data` и `:ocr` ост
 3. **Написание тестов** на изменённую логику.
 4. **Ревью тестов** — `general`-сабагент по `docs/agents/test-review.md`, передать diff тестов и код.
 5. **Успешный запуск проверок:** `./gradlew :app:assembleDebug`, `./gradlew test`, `./gradlew lint`,
-   `./gradlew :app:connectedDebugAndroidTest` (на устройстве или эмуляторе).
+   `./gradlew connectedDebugAndroidTest` (на устройстве или эмуляторе) — прогон по всем модулям
+   с instrumented-тестами (`:app`, `:ocr`, `:data`), а не только по `:app`.
 6. **Закрытие этапа:** merge ветки в `main`, удалить ветку, `git push origin main`.
 7. **Публикация версии:** полноценный этап считается закрытым только после публикации
    GitHub Release с APK, собранным из слитого `main` (см. ниже).

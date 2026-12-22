@@ -8,7 +8,7 @@
 
 - Пять Gradle-модулей: `:app`, `:data`, `:ocr`, `:domain`, `:testing`. Один экран (сравнение до 5 товаров).
 - Слои разнесены по модулям: `:app (ui) → :domain ← :data/:ocr`. `:domain` — чистый Kotlin JVM
-  (Android SDK в нём физически недоступен, направление зависимостей проверяет компилятор).
+  (Android SDK в нём физически недоступен, направление зависимостей production-кода проверяет компилятор).
 - Вход: `PriceLensApp` (`@HiltAndroidApp`) → `MainActivity` (`@AndroidEntryPoint`) → `CompareScreen` + `CompareViewModel`.
 - Фото → `:ocr` (Tesseract + RapidOCR) → `:domain` `parser/` → `:domain` `pricing/` → `ProductItem` → Room в `:data`.
 - Версии библиотек — только `gradle/libs.versions.toml`. Сети нет (`INTERNET` удаляется из манифеста).
@@ -168,9 +168,11 @@ pricelens/
   только здесь: библиотечные модули не знают про DI-граф приложения.
 - `:testing` зависит только от `:domain` и подключается исключительно как `testImplementation` /
   `androidTestImplementation`. В production-зависимости не попадает.
-- Исключение, зафиксированное в `ocr/build.gradle.kts`: `androidTest` модуля `:ocr` зависит
-  от `:data`, потому что сквозной OCR-сценарий проверяется через production-провайдер.
-  Production-код `:ocr` от `:data` по-прежнему не зависит.
+- Осознанное тестовое исключение, зафиксированное комментарием в `ocr/build.gradle.kts`:
+  `androidTestImplementation(project(":data"))` — сквозной тест распознавания гоняет
+  production-класс `CameraImageTextProvider` из `:data`. Production-код `:ocr` (`src/main`)
+  от `:data` не зависит; правило «направление проверяет компилятор» действует для
+  production-кода, конфигурации `androidTest` под него не подпадают.
 - Внутри `:app`: `ui` знает `domain` и `core/design`, но не лезет в `:data` напрямую
   (кроме контрактов камеры, которые внедряются в `MainActivity` и передаются в `CompareScreen`).
   `core/design` не знает про use case-ы и БД.
