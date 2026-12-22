@@ -24,9 +24,14 @@
   сквозные тесты на реальных JPEG, частичное распознавание, зум 2x). Последний закрытый этап — **16**.
 - Принято решение о перестройке (этапы 17–22): мультимодульная структура, структурный OCR-пайплайн,
   бенчмарк, отладочный дамп, эксперименты с движками. Статусы подэтапов отмечать в `docs/rebuild-plan.md`.
+- **Этап 17 (мультимодульный каркас) выполнен**: подэтапы 17.1–17.3 закоммичены в ветке
+  `stage/17-multimodule-skeleton`, 17.4 — уборка и документация. Код разложен по пяти модулям:
+  `:app` (UI, `core`, `di`, ресурсы), `:data` (камера, Room, DataStore, репозиторий),
+  `:ocr` (движки, AAR из `ocr/libs`, `tessdata`, device-тесты на реальных JPEG),
+  `:domain` (чистый Kotlin JVM) и `:testing` (эталоны и фикстуры для тестов).
+  Направление зависимостей теперь проверяет компилятор. Актуальная карта — `docs/structure.md`.
 - Репозиторий: `https://github.com/Gnum127/pricelens`, основная ветка `main`.
   Точный HEAD: `git -C C:\dev\pricelens log -1 --oneline`.
-- Код до этапа 17: один модуль `:app`, пакет `com.pricelens`, слои `ui → domain ← data`.
 
 ## Стек
 
@@ -52,7 +57,8 @@ RapidOCR с кириллической моделью, ML Kit Cyrillic bundled) 
 - Каждый этап — ветка `stage/<NN>-<slug>` от свежего `main`; в `main` напрямую не писать.
 - Порядок: реализация → ревью кода сабагентом (`docs/agents/code-review.md`) → тесты →
   ревью тестов сабагентом (`docs/agents/test-review.md`) → зелёные `:app:assembleDebug`, `test`, `lint`,
-  `:app:connectedDebugAndroidTest` → merge в `main`, удалить ветку, `git push origin main` →
+  `connectedDebugAndroidTest` затронутых модулей (`:app`, `:ocr`, `:data`) → merge в `main`,
+  удалить ветку, `git push origin main` →
   GitHub Release с APK (тег `stage-<NN>-<slug>`, SHA-256 в описании).
 - Не более 5 итераций на каждый вид ревью; остались `BLOCKER`/`MAJOR` — стоп и отчёт пользователю.
 - Эмулятор поднимать только для прогона тестов и сразу гасить (`adb emu kill`).
@@ -61,6 +67,5 @@ RapidOCR с кириллической моделью, ML Kit Cyrillic bundled) 
 ## Первое действие
 
 Открыть `docs/rebuild-plan.md`, найти первый подэтап без отметки о выполнении и запустить его
-сабагентом по брифу из плана (см. `docs/agents/orchestration.md`). Этап 17 — ветка
-`stage/17-multimodule-skeleton` от свежего `main`; перед стартом убедиться, что ветка
-`docs/agent-structure-map` слита или что план доступен в рабочем дереве.
+сабагентом по брифу из плана (см. `docs/agents/orchestration.md`). Этап 17 отмечен выполненным;
+следующий — этап 18 в ветке `stage/18-debug-capture` от свежего `main` (создавать после merge 17).

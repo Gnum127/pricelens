@@ -61,14 +61,14 @@
 
 ## Реальные ценники (подтверждены пользователем)
 
-Файлы `1.jpg`–`15.jpg` и `17.jpg`–`18.jpg` лежат в `app/src/androidTest/assets/price-tags/`
+Файлы `1.jpg`–`15.jpg` и `17.jpg`–`18.jpg` лежат в `ocr/src/androidTest/assets/price-tags/`
 и используются только инструментальным тестом `PriceTagRecognitionAndroidTest`; `16.jpg`
 исключён — ценник физически обрезан, вес и название нечитаемы. Там же лежат три искусственно
 замазанные копии `15.jpg` (`15-name-stained.jpg`, `15-price-stained.jpg`,
 `15-weight-stained.jpg`) для этапа 15: пятно отдельно закрывает название, цену или вес.
-В APK приложения JPEG не попадают (только в test APK). В JVM-тестах по-прежнему фиксируются
-сырые OCR-токены, а общие эталоны лежат в
-`src/sharedTest/java/com/pricelens/testing/RealPriceTagCases.kt`.
+В APK приложения JPEG не попадают (только в test APK `:ocr`). В JVM-тестах по-прежнему фиксируются
+сырые OCR-токены, а общие эталоны лежат в модуле `:testing`:
+`testing/src/main/java/com/pricelens/testing/RealPriceTagCases.kt`.
 
 Контрольные суммы SHA-256 ассетов (защита от случайной перекодировки; проверяются
 device-тестом `assetChecksumsMatchOcrNotes`):
