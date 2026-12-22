@@ -66,6 +66,10 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
+    implementation(project(":domain"))
+    implementation(project(":ocr"))
+    implementation(project(":data"))
+
     // BOM задаёт версии ui-test-*; он же явно подключён к debug/androidTest ниже —
     // без platform в этих конфигурациях ui-test-* не резолвятся.
     implementation(platform(libs.androidx.compose.bom))

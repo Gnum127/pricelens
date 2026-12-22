@@ -16,3 +16,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "PriceLens"
 include(":app")
+include(":domain")
+include(":testing")
+include(":ocr")
+include(":data")
