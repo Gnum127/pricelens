@@ -452,29 +452,33 @@ class CompareViewModel @Inject constructor(
         ocrText = rawText,
     )
 
-    private fun ParsedPriceTag.toManualDraft() = ItemDraft(
-        name = name.orEmpty(),
-        // Вручную редактируем число, а не подпись диапазона: sanitizeAmount не умеет «230-240 г».
-        amount = if (explicitUnitPrice != null) {
-            // Цена за 1 кг/л и вес упаковки — разные вещи: берём одну согласованную пару,
-            // как при автодобавлении товара, иначе 350 г × цена за 1 кг даст неверный ₽/кг.
-            formatAmount(BigDecimal("1000"))
-        } else {
-            packageAmount?.let(::formatAmount).orEmpty()
-        },
-        price = if (explicitUnitPrice != null) {
-            formatMoney(explicitUnitPrice)
-        } else {
-            price?.let(::formatMoney).orEmpty()
-        },
-        // Цена по карте относится к упаковке: вместе с ценой за 1 кг/л она ушла бы в
-        // CreateManualItemUseCase как обычная и перебила бы авторитетную цену за единицу.
-        priceByCard = if (explicitUnitPrice != null) {
-            ""
-        } else {
-            priceByCard?.let(::formatMoney).orEmpty()
-        },
-    )
+    private fun ParsedPriceTag.toManualDraft(): ItemDraft {
+        // Локальная копия: smart cast по свойству из другого модуля невозможен.
+        val unitPrice = explicitUnitPrice
+        return ItemDraft(
+            name = name.orEmpty(),
+            // Вручную редактируем число, а не подпись диапазона: sanitizeAmount не умеет «230-240 г».
+            amount = if (unitPrice != null) {
+                // Цена за 1 кг/л и вес упаковки — разные вещи: берём одну согласованную пару,
+                // как при автодобавлении товара, иначе 350 г × цена за 1 кг даст неверный ₽/кг.
+                formatAmount(BigDecimal("1000"))
+            } else {
+                packageAmount?.let(::formatAmount).orEmpty()
+            },
+            price = if (unitPrice != null) {
+                formatMoney(unitPrice)
+            } else {
+                price?.let(::formatMoney).orEmpty()
+            },
+            // Цена по карте относится к упаковке: вместе с ценой за 1 кг/л она ушла бы в
+            // CreateManualItemUseCase как обычная и перебила бы авторитетную цену за единицу.
+            priceByCard = if (unitPrice != null) {
+                ""
+            } else {
+                priceByCard?.let(::formatMoney).orEmpty()
+            },
+        )
+    }
 
     private fun ParsedPriceTag.manualUnit(): ManualUnit = when (
         explicitUnitPriceUnit?.takeIf { explicitUnitPrice != null }?.toWeightUnit() ?: packageUnit

@@ -39,16 +39,6 @@ android {
     buildFeatures {
         compose = true
     }
-
-    sourceSets {
-        // Эталоны реальных ценников общие для JVM- и инструментальных тестов.
-        named("test") {
-            java.srcDir("src/sharedTest/java")
-        }
-        named("androidTest") {
-            java.srcDir("src/sharedTest/java")
-        }
-    }
 }
 
 kotlin {
@@ -109,11 +99,13 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
+    testImplementation(project(":testing"))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
     testImplementation(libs.truth)
     testImplementation(libs.kotlinx.coroutines.test)
 
+    androidTestImplementation(project(":testing"))
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)

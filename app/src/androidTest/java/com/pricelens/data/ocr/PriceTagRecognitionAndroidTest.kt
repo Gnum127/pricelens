@@ -346,10 +346,12 @@ class PriceTagRecognitionAndroidTest {
         )
         assertEquals("$actual: единица упаковки", case.packageUnit, parsed.packageUnit)
         assertDecimal("$actual: цена", parsed.price, case.price)
-        if (case.priceByCard == null) {
+        // Локальная копия: smart cast по свойству из другого модуля невозможен.
+        val expectedPriceByCard = case.priceByCard
+        if (expectedPriceByCard == null) {
             assertNull("$actual: второй цены быть не должно", parsed.priceByCard)
         } else {
-            assertDecimal("$actual: цена по карте", parsed.priceByCard, case.priceByCard)
+            assertDecimal("$actual: цена по карте", parsed.priceByCard, expectedPriceByCard)
         }
         assertDecimal("$actual: цена за кг", unitPrice.value, case.unitPrice)
         assertEquals("$actual: единица цены", case.unitPriceUnit, unitPrice.displayUnit)

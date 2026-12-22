@@ -20,6 +20,8 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
+    testImplementation(project(":testing"))
+    testImplementation(libs.kotlinx.coroutines.core)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
     testImplementation(libs.truth)
